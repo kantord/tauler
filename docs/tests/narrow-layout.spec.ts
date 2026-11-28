@@ -222,6 +222,16 @@ test.describe('390px', () => {
     expect(first.x).toBe(16)
   })
 
+  test('the heading list rows are larger in the dropdown than docked', async ({
+    page,
+  }) => {
+    await page.getByRole('button', { name: 'On this page' }).click()
+    await expect(page.locator('article li a[href^="#"]').first()).toHaveCSS(
+      'font-size',
+      '16px',
+    )
+  })
+
   test('the drawer has a contents title, site links and both themes', async ({
     page,
   }) => {

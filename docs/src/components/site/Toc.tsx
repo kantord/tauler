@@ -40,8 +40,10 @@ function TocList({
                 // dropdown) a heading's inline code stays plain text.
                 '[&_code]:border-0 [&_code]:bg-transparent [&_code]:p-0',
                 FOCUS,
-                'block truncate border-l border-line pr-2 text-sm font-medium text-ink no-underline hover:border-orange hover:text-orange-ink',
-                size === 'docked' ? 'leading-8' : 'leading-10',
+                'block truncate border-l border-line pr-2 font-medium text-ink no-underline hover:border-orange hover:text-orange-ink',
+                size === 'docked'
+                  ? 'text-sm leading-8'
+                  : 'text-base leading-10',
                 h.depth > 2 ? 'pl-7 font-normal text-ink-muted' : 'pl-3',
                 active && 'border-orange font-bold text-ink',
               )}
