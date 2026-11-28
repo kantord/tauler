@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test'
+import { test, expect, type Page } from '@playwright/test'
 
 // How the docs chrome (header, contents, article, "on this page") lays out
 // below and above the 768px breakpoint. Below it the contents live in a
@@ -8,6 +8,61 @@ import { test, expect } from '@playwright/test'
 //
 // A long page with many headings, so there is something to scroll past.
 const PAGE = '/docs/layout-file/'
+// A page whose headings are far apart, so that only one is near the top of the
+// screen at a time.
+const THEMES = '/docs/themes/'
+const LATER = { id: 'writing-a-theme-file', text: 'Writing a theme file' }
+
+/** The heading bar's button, whatever it is called: once stuck it is named
+ * after the heading being read, not "On this page". */
+const headingBar = (page: Page) =>
+  page.getByRole('article').locator('button[aria-expanded]').first()
+
+/** The links in the heading bar's open list. */
+const headingRows = (page: Page) => page.locator('article li a[href^="#"]')
+
+const scrollY = (page: Page) => page.evaluate(() => window.scrollY)
+
+const topOf = (page: Page, id: string) =>
+  page.locator(`[id="${id}"]`).evaluate((el) => el.getBoundingClientRect().top)
+
+/** Scrolls with the mouse wheel, one `step` at a time as a reader does, until
+ * `done`. */
+async function wheelDown(
+  page: Page,
+  step: number,
+  done: () => Promise<boolean>,
+) {
+  const { width, height } = page.viewportSize()!
+  await page.mouse.move(width / 2, height / 2)
+  for (let i = 0; i < 300 && !(await done()); i++) {
+    await page.mouse.wheel(0, step)
+    await page.waitForTimeout(40)
+  }
+  expect(await done()).toBe(true)
+}
+
+/** [left, top, width] of the heading bar's button, in whole pixels. */
+async function barPlace(page: Page) {
+  const box = (await headingBar(page).boundingBox())!
+  return [box.x, box.y, box.width].map(Math.round)
+}
+
+/** The width of the screen less its scrollbar gutter: what a full-width
+ * element spans. */
+const screenWidth = async (page: Page) =>
+  Math.round((await page.getByRole('banner').boundingBox())!.width)
+
+/** Opens the search dialog from the keyboard. */
+async function openSearch(page: Page) {
+  const dialog = page.getByRole('dialog')
+  // The shortcut only works once the page has hydrated.
+  await expect(async () => {
+    await page.keyboard.press('Control+k')
+    await expect(dialog).toBeVisible({ timeout: 1000 })
+  }).toPass()
+  return dialog
+}
 
 // Viewport is set per test, independent of the project's own.
 // oxlint-disable-next-line no-empty-pattern
@@ -104,8 +159,9 @@ test.describe('390px', () => {
     await expect(
       options.filter({ hasText: 'Guide / Themes' }).first(),
     ).toBeAttached()
-    // The query is marked where it matched.
-    await expect(options.first().locator('mark').first()).toHaveText(/theme/i)
+    // The query is marked where it matched. A page's own row has no mark when
+    // only its sections matched.
+    await expect(options.locator('mark').first()).toHaveText(/theme/i)
   })
 
   test('the page title scales with the screen', async ({ page }) => {
@@ -184,7 +240,7 @@ test.describe('390px', () => {
     page,
   }) => {
     const header = page.getByRole('banner')
-    const bar = page.getByRole('button', { name: 'On this page' })
+    const bar = headingBar(page)
     await expect(bar).toBeVisible()
 
     await page.evaluate(() => window.scrollTo(0, 1500))
@@ -197,6 +253,286 @@ test.describe('390px', () => {
     expect(headerBox.y).toBe(0)
     expect(headerBox.height).toBe(57)
     expect(barBox.y).toBe(57)
+  })
+
+  test('scrolling in small steps turns the heading bar into a full-width strip', async ({
+    page,
+  }) => {
+    await page.goto(THEMES)
+    const start = (await headingBar(page).boundingBox())!.y
+    await wheelDown(page, 10, async () => (await scrollY(page)) > start + 100)
+
+    const width = await screenWidth(page)
+    await expect.poll(() => barPlace(page)).toEqual([0, 57, width])
+  })
+
+  test('the stuck heading bar is named after the heading being read', async ({
+    page,
+  }) => {
+    await page.goto(THEMES)
+    // One jump, so this does not depend on how the bar notices small steps.
+    await page.locator(`[id="${LATER.id}"]`).evaluate((el) => {
+      el.scrollIntoView()
+    })
+    const bar = headingBar(page)
+    await expect(bar).toHaveText(LATER.text, { useInnerText: true })
+    await expect(bar).toHaveAccessibleName(LATER.text)
+  })
+
+  test('the open heading list is the one its button controls', async ({
+    page,
+  }) => {
+    await page.goto(THEMES)
+    const bar = headingBar(page)
+    await bar.click()
+    await expect(headingRows(page).first()).toBeVisible()
+
+    await expect(bar).toHaveAttribute('aria-controls', /\S/)
+    const id = await bar.getAttribute('aria-controls')
+    const list = page.locator(`[id="${id}"]`)
+    await expect(list).toBeVisible()
+    await expect(list.locator('a[href^="#"]')).toHaveCount(
+      await headingRows(page).count(),
+    )
+    await expect(list.locator('button')).toHaveCount(0)
+  })
+
+  test('Escape in the heading list closes it and returns focus to the bar', async ({
+    page,
+  }) => {
+    await page.goto(THEMES)
+    const bar = headingBar(page)
+    await bar.focus()
+    await page.keyboard.press('Enter')
+    await expect(headingRows(page).first()).toBeVisible()
+    await page.keyboard.press('Tab')
+    await expect(headingRows(page).first()).toBeFocused()
+
+    await page.keyboard.press('Escape')
+    await expect(bar).toHaveAttribute('aria-expanded', 'false')
+    await expect(headingRows(page).first()).toBeHidden()
+    await expect(bar).toBeFocused()
+  })
+
+  test('tabbing past the last heading link closes the list', async ({
+    page,
+  }) => {
+    await page.goto(THEMES)
+    const bar = headingBar(page)
+    await bar.focus()
+    await page.keyboard.press('Enter')
+    const rows = headingRows(page)
+    await expect(rows.first()).toBeVisible()
+    for (let i = await rows.count(); i > 0; i--)
+      await page.keyboard.press('Tab')
+    await expect(rows.last()).toBeFocused()
+    await expect(bar).toHaveAttribute('aria-expanded', 'true')
+
+    await page.keyboard.press('Tab')
+    await expect(bar).toHaveAttribute('aria-expanded', 'false')
+    await expect(rows.first()).toBeHidden()
+  })
+
+  test('a link in the heading list closes it and scrolls to the heading', async ({
+    page,
+  }) => {
+    await page.goto(THEMES)
+    const bar = headingBar(page)
+    await bar.click()
+    await headingRows(page).filter({ hasText: LATER.text }).click()
+
+    await expect(bar).toHaveAttribute('aria-expanded', 'false')
+    await expect(headingRows(page).first()).toBeHidden()
+    // Below the header and the stuck strip (99px), near the top.
+    await expect
+      .poll(async () => {
+        const top = await topOf(page, LATER.id)
+        return top >= 99 && top < 200
+      })
+      .toBe(true)
+  })
+
+  test("the drawer's contents list scrolls to its last link", async ({
+    page,
+  }) => {
+    await page.getByRole('button', { name: 'Open menu' }).click()
+    const docs = page
+      .getByRole('dialog')
+      .getByRole('navigation', { name: 'Docs' })
+    const last = docs.getByRole('link').last()
+    // Otherwise the list fits and there is nothing to scroll.
+    await expect(last).not.toBeInViewport()
+
+    // Over the list, in the lower half of the drawer.
+    await page.mouse.move(250, 600)
+    for (let i = 0; i < 30; i++) {
+      await page.mouse.wheel(0, 100)
+      await page.waitForTimeout(30)
+    }
+    await expect(last).toBeInViewport({ ratio: 1 })
+  })
+
+  test('browser Back closes the drawer', async ({ page }) => {
+    await page.goto(THEMES)
+    // Survives only if the page is never loaded afresh.
+    await page.evaluate(() => {
+      document.body.dataset.sameDocument = 'yes'
+    })
+    const menu = page.getByRole('button', { name: 'Open menu' })
+    const drawer = page.getByRole('dialog')
+    await menu.click()
+    await drawer.getByRole('link', { name: 'The layout file' }).click()
+    await expect(page).toHaveURL(/\/docs\/layout-file\/$/)
+    await expect(drawer).toBeHidden()
+    await menu.click()
+    await expect(drawer).toBeVisible()
+
+    await page.goBack()
+    await expect(page).toHaveURL(/\/docs\/themes\/$/)
+    await expect(page.locator('body')).toHaveAttribute(
+      'data-same-document',
+      'yes',
+    )
+    await expect(drawer).toBeHidden()
+  })
+})
+
+test('a heading bar scrolled past at a wide size is stuck after narrowing the window', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1024, height: 768 })
+  await page.goto(THEMES)
+  await page.waitForTimeout(150)
+  await wheelDown(page, 100, async () => (await scrollY(page)) >= 1500)
+
+  await page.setViewportSize({ width: 700, height: 844 })
+  // The strip spans the article; how wide the article is at this size is
+  // covered with the frameless article's tests.
+  await expect
+    .poll(async () => {
+      const article = (await page.getByRole('article').boundingBox())!
+      const [x, y, width] = await barPlace(page)
+      return [x - Math.round(article.x), y, width - Math.round(article.width)]
+    })
+    .toEqual([0, 57, 0])
+})
+
+// A tablet held upright, or a narrow window: still the phone arrangement, so
+// the article has no frame.
+for (const width of [700, 767]) {
+  test(`at ${width}px the article is frameless and spans the screen`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 844 })
+    await page.goto(PAGE)
+    const main = page.getByRole('main')
+    const frame = await main.evaluate((el) => {
+      const s = getComputedStyle(el)
+      return {
+        border: [
+          s.borderTopWidth,
+          s.borderRightWidth,
+          s.borderBottomWidth,
+          s.borderLeftWidth,
+        ].join(' '),
+        outline: s.outlineStyle === 'none' ? '0px' : s.outlineWidth,
+      }
+    })
+    expect(frame).toEqual({ border: '0px 0px 0px 0px', outline: '0px' })
+    await expect(main.locator(':scope > .bar')).toBeHidden()
+    const box = (await main.boundingBox())!
+    expect([box.x, box.width]).toEqual([0, await screenWidth(page)])
+  })
+}
+
+test.describe('700px', () => {
+  test.beforeEach(async ({ page }) => {
+    await page.setViewportSize({ width: 700, height: 844 })
+    await page.goto(THEMES)
+    await page.waitForTimeout(150)
+  })
+
+  test('the article has 16px side padding', async ({ page }) => {
+    const article = page.getByRole('article')
+    await expect(article).toHaveCSS('padding-left', '16px')
+    await expect(article).toHaveCSS('padding-right', '16px')
+  })
+
+  test('the heading keycap lines up with the text, 16px in', async ({
+    page,
+  }) => {
+    expect((await headingBar(page).boundingBox())!.x).toBe(16)
+  })
+
+  test('the stuck heading strip is as wide as the screen', async ({ page }) => {
+    await page.evaluate(() => window.scrollTo(0, 1500))
+    const width = await screenWidth(page)
+    await expect.poll(() => barPlace(page)).toEqual([0, 57, width])
+  })
+})
+
+test.describe('844x390', () => {
+  test.beforeEach(async ({ page }) => {
+    await page.setViewportSize({ width: 844, height: 390 })
+  })
+
+  test("the docked contents show the current page's link", async ({ page }) => {
+    // One of the last pages in the contents.
+    await page.goto('/docs/develop/taulerbox/')
+    const list = page
+      .getByRole('complementary', { name: 'Contents' })
+      .getByRole('navigation', { name: 'Docs' })
+    const current = list.locator('a[aria-current="page"]')
+    await expect(current).toHaveCount(1)
+
+    // Clipping by the list's own scroll box counts as out of the viewport.
+    await expect(current).toBeInViewport({ ratio: 1 })
+    const listBox = (await list.boundingBox())!
+    const linkBox = (await current.boundingBox())!
+    expect(linkBox.y).toBeGreaterThanOrEqual(listBox.y)
+    expect(linkBox.y + linkBox.height).toBeLessThanOrEqual(
+      listBox.y + listBox.height,
+    )
+  })
+
+  test('the search dialog fits on the screen', async ({ page }) => {
+    await page.goto(THEMES)
+    const dialog = await openSearch(page)
+    await dialog.getByRole('combobox').fill('theme')
+    await expect(dialog.getByRole('option').first()).toBeVisible()
+    // The dialog grows to its results.
+    await page.waitForTimeout(500)
+
+    const box = (await dialog.boundingBox())!
+    expect(box.x).toBeGreaterThanOrEqual(0)
+    expect(box.y).toBeGreaterThanOrEqual(0)
+    expect(box.x + box.width).toBeLessThanOrEqual(844)
+    expect(box.y + box.height).toBeLessThanOrEqual(390)
+  })
+
+  test('the search result selected from the keyboard stays on the screen', async ({
+    page,
+  }) => {
+    await page.goto(THEMES)
+    const dialog = await openSearch(page)
+    await dialog.getByRole('combobox').fill('theme')
+    const options = dialog.getByRole('option')
+    await expect(options.nth(8)).toBeAttached()
+    await page.waitForTimeout(500)
+    for (let i = 0; i < 8; i++) {
+      await page.keyboard.press('ArrowDown')
+      await page.waitForTimeout(50)
+    }
+
+    const selected = dialog.locator('[role="option"][aria-selected="true"]')
+    await expect(selected).toHaveCount(1)
+    await expect(options.first()).toHaveAttribute('aria-selected', 'false')
+    // Not scrolled out of the list (a sliver under the list's edge is fine),
+    // and on the screen.
+    await expect(selected).toBeInViewport({ ratio: 0.9 })
+    const box = (await selected.boundingBox())!
+    expect(box.y).toBeGreaterThanOrEqual(0)
+    expect(box.y + box.height).toBeLessThanOrEqual(390)
   })
 })
 
@@ -259,5 +595,30 @@ test.describe('768px', () => {
 
   test('there is no menu button', async ({ page }) => {
     await expect(page.getByRole('button', { name: 'Open menu' })).toBeHidden()
+  })
+
+  test('the article is a framed tile with a title bar', async ({ page }) => {
+    const main = page.getByRole('main')
+    await expect(main).toHaveCSS('border-top-width', '2px')
+    await expect(main).toHaveCSS('border-left-width', '2px')
+    await expect(main.locator(':scope > .bar')).toBeVisible()
+  })
+
+  test('the docked "on this page" list marks the heading being read', async ({
+    page,
+  }) => {
+    await page.goto(THEMES)
+    const docked = page.getByRole('complementary', { name: 'On this page' })
+    const marked = page.locator('a[aria-current="location"]:visible')
+    await expect(marked).toHaveCount(1)
+    await expect(marked).toHaveText('Choosing a theme')
+
+    // Until the later heading is just under the header.
+    await wheelDown(page, 40, async () => (await topOf(page, LATER.id)) <= 110)
+    await expect(marked).toHaveText(LATER.text)
+    await expect(marked).toHaveCount(1)
+    await expect(docked.locator('a[aria-current="location"]')).toHaveText(
+      LATER.text,
+    )
   })
 })

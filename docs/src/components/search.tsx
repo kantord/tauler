@@ -21,6 +21,7 @@ import { summarise, type Result, type Segment } from '@/lib/search-results'
 // browser, which is all a GitHub Pages host can serve. The classes give
 // Fumadocs' dialog the site's shape: a heavy-framed panel over a flat scrim,
 // 12px from the edges on a phone and 600px wide, 80px down, from 768px.
+// 82 and 150px are what sits above, around and below the result list.
 export default function DefaultSearchDialog(props: SharedProps) {
   const search = useStaticSearch()
   const results = useMemo(
@@ -39,6 +40,9 @@ export default function DefaultSearchDialog(props: SharedProps) {
           </SearchDialogClose>
         </SearchDialogHeader>
         <SearchDialogList
+          // On a short screen the list gives up height, so the dialog fits and
+          // the list scrolls to the selected row.
+          className="[&>#fd-search-list]:max-h-[min(460px,100dvh-82px)] md:[&>#fd-search-list]:max-h-[min(460px,100dvh-150px)]"
           items={results}
           Item={({ item, onClick }) => (
             <ResultRow result={item as Result} onClick={onClick} />

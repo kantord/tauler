@@ -62,14 +62,36 @@ for (const route of routes) {
         await page.goto(route)
         await page.waitForTimeout(150)
 
-        const offenders = await page.evaluate(() => {
+        // At these widths the contents are in the drawer, which only the docs
+        // pages have.
+        const menu = page.getByRole('button', { name: 'Open menu' })
+        const hasContents = route.startsWith('/docs/')
+        if (hasContents) {
+          // The button is server-rendered; it opens once hydrated.
+          await expect(async () => {
+            await menu.click({ timeout: 1000 })
+            await expect(page.getByRole('dialog')).toBeVisible({
+              timeout: 1000,
+            })
+          }).toPass()
+        }
+
+        const { offenders, contentsTexts } = await page.evaluate(() => {
           const bad: string[] = []
+          let contentsTexts = 0
+          const contentsLink = 'nav[aria-label="Docs"] a'
           for (const el of document.querySelectorAll<HTMLElement>(
-            'header *:not(.sr-only), nav[aria-label="Docs"] a:not(.sr-only)',
+            `header *:not(.sr-only), ${contentsLink}:not(.sr-only), ${contentsLink} *:not(.sr-only)`,
           )) {
-            if (el.children.length > 0) continue // leaf text-bearing elements only
+            // Leaf text-bearing elements, and each contents link as a whole:
+            // its text sits in a child, which can also overflow the row.
+            const leaf = el.children.length === 0
+            if (!leaf && !el.matches(contentsLink)) continue
+            // Hidden, or inline: no box of its own to clip against.
+            if (el.clientWidth === 0) continue
             const text = el.textContent?.trim()
             if (!text) continue
+            if (leaf && el.closest(contentsLink)) contentsTexts++
             const clipped = el.scrollWidth > el.clientWidth + 1
             const indicated = getComputedStyle(el).textOverflow === 'ellipsis'
             // An ellipsis makes clipping *legible* (the user sees it
@@ -87,10 +109,12 @@ for (const route of routes) {
               )
             }
           }
-          return bad
+          return { offenders: bad, contentsTexts }
         })
 
         expect(offenders).toEqual([])
+        // Guards against the check passing because it measured nothing.
+        if (hasContents) expect(contentsTexts).toBeGreaterThan(0)
       })
 
       test(`no text block wraps into a pathologically tall column @ ${width}px`, async ({

@@ -210,7 +210,8 @@
   --color-orange-ink: var(--orange-ink);
   --color-on-orange: var(--on-orange);
   --color-red: var(--red);
-  --color-code: var(--code);
+  /* No --color-code: its `text-code` colour utility would collide with the
+     text style of that name. The ground is `bg-(--code)`. */
   --color-code-ink: var(--code-ink);
   --color-code-muted: var(--code-muted);
   --color-code-soft: var(--code-soft);
@@ -543,13 +544,11 @@ html > body[data-scroll-locked] {
     overflow-x: auto;
   }
 
-  /* From 768px the side tiles sit in sticky columns (DocsTiles) and scroll on
-     their own when they are taller than the window. */
-  @media (min-width: 768px) {
-    .tu .tile.side > .scroll {
-      min-height: 0;
-      overflow-y: auto;
-    }
+  /* The contents and "on this page" lists, docked or in the drawer, scroll on
+     their own when they are taller than their room. */
+  .tu .scroll {
+    min-height: 0;
+    overflow-y: auto;
   }
 
   /* Sub-panels: code blocks (callouts are components/ui/alert.tsx) */
@@ -684,21 +683,13 @@ html > body[data-scroll-locked] {
   /* ── Article ───────────────────────────────────────────────────────────── */
 
   .tu .art {
-    padding: 16px;
+    padding: 28px 16px 32px;
     max-width: 780px;
   }
   @media (max-width: 639px) {
-    .tu .art {
-      padding: 28px 16px 32px;
-    }
     .tu .art h1,
     .tu .art h2 {
       overflow-wrap: anywhere;
-    }
-  }
-  @media (min-width: 640px) {
-    .tu .art {
-      padding: 32px;
     }
   }
   @media (min-width: 768px) {

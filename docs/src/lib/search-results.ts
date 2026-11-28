@@ -61,38 +61,50 @@ function snippet(text: string, query: string): Segment[] {
   return [{ text: cut, match: false }, ...all.slice(first)]
 }
 
+/** A section's heading, guessed from its id: a hit in a section's text does
+ * not carry the heading's own text. */
+function headingFromUrl(url: string): string {
+  const words = url.slice(url.indexOf('#') + 1).replaceAll('-', ' ')
+  return words.charAt(0).toUpperCase() + words.slice(1)
+}
+
 /**
  * Fumadocs lists every matching page, heading and block of text on its own
  * row, with the block rendered in full. The design has one row per page or
- * section: its title, its path and the first matching line.
+ * section: its title, its path and the first matching line. A page's hits
+ * follow its page hit, in order of relevance.
  */
 export function summarise(items: SearchResultItem[], query: string): Result[] {
-  const results: Result[] = []
+  // By url, in the order the urls first appear.
+  const rows = new Map<string, Result>()
   let page = { title: '', crumbs: [] as string[] }
   for (const hit of items.flatMap((i) => (i.type === 'table' ? i.rows : [i]))) {
     const text = textOf(hit.hastContent)
-    const last = results.at(-1)
     if (hit.type === 'page') {
       // The root of the tree is the site itself, which every page is under.
       const crumbs = (hit.breadcrumbs ?? [])
         .map(String)
         .filter((c) => c !== 'tauler')
       page = { title: text, crumbs }
-      results.push({
+      rows.set(hit.url, {
         ...hit,
         group: page.title,
         title: segments(text, query),
         path: crumbs.join(' / '),
       })
-    } else if (hit.type === 'heading') {
-      results.push({
-        ...hit,
-        title: segments(text, query),
-        path: [...page.crumbs, page.title].join(' / '),
-      })
-    } else if (last && !last.snippet) {
-      last.snippet = snippet(text, query)
+      continue
     }
+    let row = rows.get(hit.url)
+    if (!row) {
+      row = {
+        ...hit,
+        title: segments(headingFromUrl(hit.url), query),
+        path: [...page.crumbs, page.title].join(' / '),
+      }
+      rows.set(hit.url, row)
+    }
+    if (hit.type === 'heading') row.title = segments(text, query)
+    else row.snippet ??= snippet(text, query)
   }
-  return results
+  return [...rows.values()]
 }

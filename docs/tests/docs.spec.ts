@@ -364,6 +364,26 @@ test('without hardware WebGL the home page falls back to the wallpaper', async (
   await expect(page.locator('[data-room]')).toHaveCount(0)
 })
 
+test('the text-code style sets the type and leaves the colour alone', async ({
+  page,
+}, testInfo) => {
+  test.skip(testInfo.project.name !== 'desktop', 'one width is enough')
+  await page.goto('/docs/')
+  const style = await page.evaluate(() => {
+    const parent = document.createElement('div')
+    parent.style.color = 'rgb(1, 2, 3)'
+    const child = document.createElement('span')
+    child.className = 'text-code'
+    child.textContent = 'x'
+    parent.append(child)
+    document.body.append(parent)
+    const { color, fontSize } = getComputedStyle(child)
+    return { color, fontSize }
+  })
+  // The size shows the style applies at all.
+  expect(style).toEqual({ color: 'rgb(1, 2, 3)', fontSize: '14px' })
+})
+
 type Box = { x: number; y: number; width: number; height: number }
 
 /**

@@ -1,5 +1,6 @@
 import Link from 'next/link'
 import type * as PageTree from 'fumadocs-core/page-tree'
+import { RevealCurrent } from './RevealCurrent'
 
 export type NavGroup = {
   label?: string
@@ -55,6 +56,7 @@ export function DocsNav({
           ))}
         </div>
       ))}
+      <RevealCurrent url={url} />
     </nav>
   )
 }
