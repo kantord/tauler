@@ -464,6 +464,13 @@ test.describe('700px', () => {
     expect((await headingBar(page).boundingBox())!.x).toBe(16)
   })
 
+  test('the header logo lines up with the article text', async ({ page }) => {
+    const logo = page
+      .getByRole('banner')
+      .getByRole('link', { name: 'tauler, home' })
+    expect((await logo.boundingBox())!.x).toBe(16)
+  })
+
   test('the stuck heading strip is as wide as the screen', async ({ page }) => {
     await page.evaluate(() => window.scrollTo(0, 1500))
     const width = await screenWidth(page)

@@ -29,7 +29,13 @@ export function SiteHeader({
 }) {
   return (
     <header className="tu-header m sticky top-0 z-40 border-b border-rule bg-page text-label uppercase [html[data-bar-stuck]_&]:max-md:border-b-thin">
-      <div className="mx-auto flex max-w-page flex-wrap items-center justify-between gap-3 px-4 py-2 sm:px-6">
+      <div
+        className={cn(
+          'mx-auto flex max-w-page flex-wrap items-center justify-between gap-3 px-4 py-2',
+          // The docs article keeps 16px sides up to 768px; the logo follows it.
+          menu ? 'md:px-6' : 'sm:px-6',
+        )}
+      >
         {lead}
         <nav aria-label="Site" className="flex items-center gap-4">
           <Link

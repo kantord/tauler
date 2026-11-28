@@ -178,16 +178,25 @@ bars stay hand-built CSS: they are window chrome, not controls.
 
 ## Amendment: narrow screens
 
-The chrome has three layouts by width (`DocsTiles.tsx`): below 768px the contents are a
-drawer opened from a header menu button and "on this page" is a heading bar that sticks
-under the header; from 768px the contents and "on this page" are two sticky tiles in one
-left column; from 1024px "on this page" moves to its own right-hand column. We built the
-drawer (Base UI's dialog, already a dependency) and the bar ourselves instead of
-adopting Fumadocs' sidebar and TOC primitives: the design's drawer, keycap bar and
-stuck strip share almost none of their markup, so adopting them would have meant
-overriding most of it, the cost this ADR chose to avoid by owning the chrome. The
-article is frameless below 640px.
+The chrome has three layouts by width (`DocsTiles.tsx`): below 768px the article is
+frameless, the contents are a drawer opened from a header menu button and "on this page"
+is a heading bar that sticks under the header; from 768px the contents and "on this page"
+are two sticky tiles in one left column; from 1024px "on this page" moves to its own
+right-hand column.
+
+The drawer is Base UI's dialog, already a dependency. Fumadocs' drawer parts
+(`SidebarDrawerContent`, checked in fumadocs-ui 16.19.7) have no focus trap, and Escape
+is handled only by the sidebar provider of Fumadocs' own layout.
+
+Which heading is being read comes from Fumadocs' `TOCProvider`, one source for both lists
+and the bar. It looks again only when a heading enters or leaves the screen, so after a
+long jump it can keep showing an earlier answer, and where several headings are on screen
+the first one wins, so a short last section may never be marked.
+
+The markup of the drawer, the lists and the bar is ours: the design shares almost none of
+Fumadocs' markup, so adopting it would have meant overriding most of it, the cost this ADR
+chose to avoid by owning the chrome.
 
 The search dialog stays Fumadocs', shaped by class names. Its result rows are ours
 (`src/lib/search-results.ts`): Fumadocs shows every matching block in full, the design
-one title, path and line of text per page or section.
+a title, a path and up to two lines of text per page or section.
