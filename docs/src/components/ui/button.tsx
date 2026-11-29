@@ -16,8 +16,6 @@ const variants = cva(
         default: 'border-input bg-primary text-primary-foreground',
         outline:
           'border-input bg-transparent text-foreground hover:text-orange-ink',
-        'outline-primary':
-          'border-primary bg-transparent text-orange-ink hover:bg-primary hover:text-primary-foreground',
         // A keycap: 4px corners, heavy border, card fill. The "on this page"
         // heading bar below 768px.
         keycap:
@@ -29,16 +27,12 @@ const variants = cva(
         // colour with an orange edge under it.
         segment:
           'border-0 border-b border-transparent bg-transparent text-foreground aria-pressed:border-primary aria-pressed:bg-background',
-        // Navigation: the current page (aria-current="page") is lit.
-        nav: 'border-input bg-card text-foreground not-aria-[current=page]:hover:text-orange-ink aria-[current=page]:border-primary aria-[current=page]:bg-primary aria-[current=page]:text-primary-foreground',
       },
       size: {
         default: 'min-h-10 px-4',
-        // A call to action: larger, in sentence case.
-        lg: 'min-h-[52px] px-6 text-base tracking-normal normal-case',
         segment: 'h-8 w-11 p-0',
         tab: 'min-h-10 px-1',
-        // A square key, like a workspace number in a bar.
+        // A square key.
         icon: 'size-10 font-mono text-base font-bold tracking-normal',
       },
     },
@@ -50,7 +44,7 @@ const variants = cva(
 )
 
 /** The classes for a variant and size, merged: `size` and `className` win
- * over the base classes they conflict with (`lg` replaces `text-label`). */
+ * over the base classes they conflict with (`icon` replaces `text-label`). */
 function buttonVariants(props?: Parameters<typeof variants>[0]) {
   return cn(variants(props))
 }

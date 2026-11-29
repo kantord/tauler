@@ -1,18 +1,13 @@
 import type { CSSProperties } from 'react'
 import { Logo } from '@/components/site/Logo'
 import { SiteHeader } from '@/components/site/SiteHeader'
-import { WorkspaceNav } from '@/components/site/desk/workspaces'
 import { ROOM_HEIGHT } from '@/components/site/room/room-size'
 
-/**
- * The home page is the logo on the background and nothing else. Under
- * `next dev` the header also carries the buttons to the workspace slides,
- * which are drafts and not published.
- */
+/** The home page is the logo on the background and nothing else. */
 export default function HomePage() {
   return (
     <>
-      <SiteHeader current="home" lead={<WorkspaceNav />} />
+      <SiteHeader current="home" />
       <main className="mx-auto flex w-full max-w-page flex-1 flex-col px-4 pt-8 pb-4 sm:px-6">
         <Hero />
         <Credit />

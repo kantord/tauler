@@ -32,7 +32,7 @@
  * (wallpaperSoftwareGl in test-hooks.ts) before the page loads, to check
  * the shader where there is no GPU.
  *
- * The room (`room: true`, the home page and its slides): the path-traced
+ * The room (`room: true`, the home page): the path-traced
  * room of room.ts joins the shader as a layer, rendered in the same
  * WebGL context, over the bottom ROOM_HEIGHT of the page's first screen
  * (the host's [data-room] box, added once the room runs). It needs hardware

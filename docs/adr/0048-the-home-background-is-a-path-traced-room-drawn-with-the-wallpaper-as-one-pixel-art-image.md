@@ -1,6 +1,6 @@
 # The home background is a path-traced room, drawn with the wallpaper as one pixel-art image
 
-The home page (and the draft slides, ADR
+The home page (ADR
 [0047](0047-the-site-is-fumadocs-on-a-next-static-export.md)) shows a room path-traced
 live in the browser, inspired by a photo by Urban Vintage on Unsplash (see "Credit and
 ownership"), in the bottom of the first screen, turned into the same dithered pixel art

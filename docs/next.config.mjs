@@ -3,11 +3,6 @@ import { createMDX } from 'fumadocs-mdx/next'
 
 const withMDX = createMDX()
 
-// Draft pages (`page.draft.tsx`) are routes only under `next dev`: the build
-// never sees them as pages, so the export has no trace of them. The same
-// test as `DRAFTS` in src/lib/drafts.ts, which hides the links to them.
-const drafts = process.env.NODE_ENV === 'development'
-
 // The home room's GLSL ships without its comments (src/components/site/room/room-shader.ts).
 const stripGlsl = fileURLToPath(
   new URL('./scripts/strip-glsl-comments.cjs', import.meta.url),
@@ -33,15 +28,7 @@ const config = {
       },
     },
   },
-  pageExtensions: [
-    ...(drafts ? ['draft.tsx'] : []),
-    'mdx',
-    'md',
-    'jsx',
-    'js',
-    'tsx',
-    'ts',
-  ],
+  pageExtensions: ['mdx', 'md', 'jsx', 'js', 'tsx', 'ts'],
 }
 
 export default withMDX(config)

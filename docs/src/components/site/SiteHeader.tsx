@@ -11,18 +11,14 @@ const navLink = buttonVariants({ variant: 'tab', size: 'tab' })
 
 /**
  * The top bar shared by every page: the logo (it stands in for the word
- * "tauler"), site links, search, GitHub and theme. The home page and the
- * slides pass their workspace buttons as `lead`. The slides set no `current`:
- * their workspace button is lit instead. The footer repeats the GitHub link
- * as "Source", next to the changelog; the home page has no footer.
+ * "tauler"), site links, search, GitHub and theme. The footer repeats the
+ * GitHub link as "Source", next to the changelog; the home page has no footer.
  */
 export function SiteHeader({
   current,
-  lead,
   menu,
 }: {
   current?: 'home' | 'docs'
-  lead?: ReactNode
   /** The phone menu button, at the right end. With it, the site links and
    * the theme button move into its drawer below 768px. */
   menu?: ReactNode
@@ -36,7 +32,6 @@ export function SiteHeader({
           menu ? 'md:px-6' : 'sm:px-6',
         )}
       >
-        {lead}
         <nav aria-label="Site" className="flex items-center gap-4">
           <Link
             href="/"
