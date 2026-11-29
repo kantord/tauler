@@ -482,6 +482,57 @@ for (const softwareGl of [true, false]) {
   })
 }
 
+// A hidden wallpaper, or one removed from the page, has a canvas of zero size,
+// which the shader cannot draw (WebGL's drawing buffer is at least 1x1):
+// nothing is drawn until it has a size again.
+test('a wallpaper without a size is not drawn, from the shader', async ({
+  playwright,
+}, testInfo) => {
+  test.skip(testInfo.project.name !== 'desktop', 'the window is set here')
+  await withWallpaper(
+    playwright,
+    testInfo,
+    { width: 1280, height: 800, softwareGl: true },
+    '/docs/',
+    async (page) => {
+      await scrollTo(page, 0)
+      const warnings: string[] = []
+      page.on('console', (message) => {
+        // the site's own warnings: the browser adds some about its GPU
+        if (
+          message.type() === 'warning' &&
+          message.text().startsWith('tauler:')
+        )
+          warnings.push(message.text())
+      })
+      const host = page.locator('.tauler-wallpaper')
+      /** Forgets the last draw, restyles the wallpaper and lets it resize. */
+      const restyle = (property: string, value: string) =>
+        host.evaluate(
+          (element: HTMLElement, [property, value]) => {
+            delete element.dataset.drawn
+            element.style.setProperty(property, value)
+            return new Promise<void>((done) =>
+              requestAnimationFrame(() => requestAnimationFrame(() => done())),
+            )
+          },
+          [property, value] as const,
+        )
+      for (const [property, none] of [
+        ['display', 'none'],
+        ['width', '0px'],
+      ]) {
+        await restyle(property, none)
+        expect(warnings, `${property}: ${none}`).toEqual([])
+        await expect(host).toHaveAttribute('data-renderer', 'webgl2')
+        await expect(host).not.toHaveAttribute('data-drawn')
+        await restyle(property, '')
+        await expect(host).toHaveAttribute('data-drawn', /^\d+ [1-9]\d*$/)
+      }
+    },
+  )
+})
+
 // The room's hue grid is ROOM_HUE_SUB times finer than the wallpaper's (see
 // wallpaper-grid.ts): the palette holds both, and the wallpaper's level q is
 // column q * ROOM_HUE_SUB. CI's software WebGL draws no room, so these check

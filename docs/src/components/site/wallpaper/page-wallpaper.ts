@@ -249,7 +249,9 @@ export function mountPageWallpaper(
   }
 
   function draw() {
-    if (!size || !placed) return
+    // a hidden or removed canvas has no size, and WebGL's drawing buffer is
+    // never smaller than 1x1; the ResizeObserver draws it once it has one
+    if (!size?.[0] || !size[1] || !placed) return
     const dpr = devicePixelRatio || 1
     if (canvas.width !== size[0]) canvas.width = size[0]
     if (canvas.height !== size[1]) canvas.height = size[1]
