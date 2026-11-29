@@ -32,14 +32,18 @@
  * (wallpaperSoftwareGl in test-hooks.ts) before the page loads, to check
  * the shader where there is no GPU.
  *
- * The room (`room: true`, the home page): the path-traced
+ * The room (addRoom(), the home page): the path-traced
  * room of room.ts joins the shader as a layer, rendered in the same
  * WebGL context, over the bottom ROOM_HEIGHT of the page's first screen
  * (the host's [data-room] box, added once the room runs). It needs hardware
  * WebGL 2; anywhere else, or if it fails to load, the wallpaper is drawn
- * alone, as on every other page.
+ * alone, as on every other page. This module never imports room.ts: it is
+ * bundled apart from the app (script.ts), so the caller says how to fetch it.
  */
-import { computeWallpaper } from '@/lib/wallpaper/tauler-wallpaper.js'
+import {
+  computeWallpaper,
+  rgbToOklab,
+} from '@/lib/wallpaper/tauler-wallpaper.js'
 import {
   WALLPAPER,
   ditherPixel,
@@ -58,7 +62,7 @@ import { roomSupported } from '../room/room-support'
 import { testHooks } from '../test-hooks'
 
 /** Resolves after the next frame is painted (rAF runs before it, a task after). */
-function afterPaint() {
+export function afterPaint() {
   return new Promise<void>((resolve) =>
     requestAnimationFrame(() => setTimeout(resolve)),
   )
@@ -120,16 +124,23 @@ function create2dRenderer(canvas: HTMLCanvasElement): SliceRenderer {
   }
 }
 
+/** A running wallpaper. */
+export interface PageWallpaper {
+  /**
+   * Adds the room, where it can run; `load` fetches room.ts. Call it once,
+   * on a host with data-with-room.
+   */
+  addRoom(load: () => Promise<typeof import('../room/room')>): void
+  destroy(): void
+}
+
 /**
  * Draws the wallpaper into `host`, which must cover the page, and keeps it
- * drawn; with `room`, the room too where it can run. Returns the cleanup.
+ * drawn. A host with data-with-room is to get the room too (addRoom()).
  * The host's data-renderer says what draws it ("webgl2" or "2d") and
  * data-drawn the slice last drawn ("top height", device px), for tests.
  */
-export function mountPageWallpaper(
-  host: HTMLElement,
-  { room: withRoom = false } = {},
-): () => void {
+export function mountPageWallpaper(host: HTMLElement): PageWallpaper {
   let canvas: HTMLCanvasElement
   let renderer: SliceRenderer
   let size: [number, number] | null = null
@@ -162,12 +173,11 @@ export function mountPageWallpaper(
     const glRenderer = gl
       ? createGlRenderer(canvas, {
           software: !!testHooks().wallpaperSoftwareGl,
-          powerPreference: withRoom ? 'default' : 'low-power',
+          powerPreference: host.dataset.withRoom ? 'default' : 'low-power',
         })
       : null
     if (gl && !glRenderer) return startCanvas(false)
     renderer = glRenderer ?? create2dRenderer(canvas)
-    if (glRenderer && withRoom) void startRoom(glRenderer)
     host.dataset.renderer = renderer.kind
     canvas.addEventListener('webglcontextlost', onLost)
     host.append(canvas)
@@ -193,12 +203,15 @@ export function mountPageWallpaper(
    * fetched only then, and only once the wallpaper has painted: the room is
    * decoration, and fades in over the wallpaper when it is ready.
    */
-  async function startRoom(glRenderer: GlSliceRenderer) {
+  async function startRoom(
+    glRenderer: GlSliceRenderer,
+    load: Parameters<PageWallpaper['addRoom']>[0],
+  ) {
     try {
       if (!roomSupported(glRenderer.gl)) return
       await afterPaint()
       if (renderer !== glRenderer || destroyed) return
-      const { createRoom } = await import('../room/room')
+      const { createRoom } = await load()
       if (renderer !== glRenderer) return
       const box = document.createElement('div')
       box.style.cssText = `position:absolute;left:0;right:0;top:calc(100svh - ${ROOM_HEIGHT});height:${ROOM_HEIGHT}`
@@ -234,8 +247,9 @@ export function mountPageWallpaper(
           height: Math.round(box.height * dpr),
           width: size![0],
           dpr,
+          cell: ditherPixel(dpr),
         },
-        colours,
+        { ...colours, backgroundLab: rgbToOklab(colours.background) },
       )
       return room.layer.cells
     } catch (error) {
@@ -340,17 +354,23 @@ export function mountPageWallpaper(
   scheme.addEventListener('change', recolour)
   place()
 
-  return () => {
-    destroyed = true
-    abort.abort()
-    stopRoom()
-    cancelAnimationFrame(frame)
-    removeEventListener('scroll', onScroll)
-    removeEventListener('resize', onResize)
-    resizes.disconnect()
-    themes.disconnect()
-    scheme.removeEventListener('change', recolour)
-    renderer.destroy()
-    canvas.remove()
+  return {
+    addRoom(load) {
+      if (renderer.kind === 'webgl2')
+        void startRoom(renderer as GlSliceRenderer, load)
+    },
+    destroy() {
+      destroyed = true
+      abort.abort()
+      stopRoom()
+      cancelAnimationFrame(frame)
+      removeEventListener('scroll', onScroll)
+      removeEventListener('resize', onResize)
+      resizes.disconnect()
+      themes.disconnect()
+      scheme.removeEventListener('change', recolour)
+      renderer.destroy()
+      canvas.remove()
+    },
   }
 }

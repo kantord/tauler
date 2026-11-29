@@ -20,6 +20,8 @@ const config = {
   trailingSlash: true,
   reactStrictMode: true,
   images: { unoptimized: true },
+  // src/app/wallpaper.js/route.ts runs it, native binary and all.
+  serverExternalPackages: ['esbuild'],
   turbopack: {
     rules: {
       '*.glsl': { loaders: [stripGlsl], type: 'raw' },

@@ -81,8 +81,10 @@
  */
 import * as THREE from 'three'
 import { buildRoomScene } from './room-scene.js'
-import { rgbToOklab } from '@/lib/wallpaper/tauler-wallpaper.js'
-import { ditherPixel, type WallpaperColours } from '../wallpaper/options'
+// Types only from the wallpaper: its code is bundled apart from the app
+// (wallpaper/script.ts), so importing any of it would ship it twice. What the
+// room needs of it comes in through layout().
+import type { RGB, WallpaperColours } from '../wallpaper/options'
 import type { Fade, RoomCells } from '../wallpaper/wallpaper-gl'
 import {
   ROOM_DETAIL,
@@ -106,6 +108,13 @@ export interface RoomRegion {
   height: number
   width: number
   dpr: number
+  /** Device px per dither pixel (ditherPixel()). */
+  cell: number
+}
+
+export interface RoomColours extends WallpaperColours {
+  /** `background` in OKLab. */
+  backgroundLab: RGB
 }
 
 export interface RoomLayer {
@@ -113,7 +122,7 @@ export interface RoomLayer {
    * Lays the room out over `region` in these colours; starts the image over
    * (and renders its first sample) if either changed since the last call.
    */
-  layout(region: RoomRegion, colours: WallpaperColours): void
+  layout(region: RoomRegion, colours: RoomColours): void
   /** The room image for the wallpaper's cells pass; null before layout(). */
   readonly cells: RoomCells | null
   destroy(): void
@@ -391,7 +400,7 @@ export async function createRoom(
   })
 
   /** The site theme's backdrop, on the wallpaper's colours. */
-  function applyBackdrop(colours: WallpaperColours) {
+  function applyBackdrop(colours: RoomColours) {
     const backdrop = BACKDROP[siteTheme()]
     ou.uExposure.value = backdrop.exposure
     u.uFireflyMax.value = FIREFLY_MAX / backdrop.exposure
@@ -402,8 +411,7 @@ export async function createRoom(
     u.uSeed.value = backdrop.seed
     u.uRingL.value = colours.ringL
     u.uRingC.value = colours.ringC
-    const lab = rgbToOklab(colours.background)
-    u.uBgLab.value.set(lab[0], lab[1], lab[2])
+    u.uBgLab.value.set(...colours.backgroundLab)
   }
 
   const cp = Math.cos(orbit.pitch)
@@ -469,12 +477,12 @@ export async function createRoom(
   // ── Layout: one texel per cell of the rows the room covers ──────────────
   let cells: RoomCells | null = null
   let laidOut = ''
-  function layout(region: RoomRegion, colours: WallpaperColours) {
+  function layout(region: RoomRegion, colours: RoomColours) {
     const key = JSON.stringify([region, colours, siteTheme()])
     if (key === laidOut) return
     laidOut = key
     applyBackdrop(colours)
-    const devP = ditherPixel(region.dpr)
+    const devP = region.cell
     // the top fade starts along a wave around the box's top (a row's top),
     // the bottom one along a wave below where the box ends; the image runs
     // from the box's top until both fades have finished, and the wallpaper's

@@ -279,6 +279,9 @@ importers:
       culori:
         specifier: 4.0.2
         version: 4.0.2
+      esbuild:
+        specifier: 0.28.2
+        version: 0.28.2
       html-validate:
         specifier: 11.22.1
         version: 11.22.1
