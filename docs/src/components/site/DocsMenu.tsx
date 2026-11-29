@@ -1,6 +1,7 @@
 'use client'
 import { Dialog } from '@base-ui/react/dialog'
 import { Menu, X } from 'lucide-react'
+import { useOnChange } from 'fumadocs-core/utils/use-on-change'
 import { usePathname } from 'next/navigation'
 import { useState } from 'react'
 import { Button, buttonVariants } from '@/components/ui/button'
@@ -28,11 +29,7 @@ export function DocsMenu({ groups }: { groups: NavGroup[] }) {
   const pathname = usePathname()
   const close = () => setOpen(false)
   // Back and Forward change the page under the drawer.
-  const [shownOn, setShownOn] = useState(pathname)
-  if (shownOn !== pathname) {
-    setShownOn(pathname)
-    setOpen(false)
-  }
+  useOnChange(pathname, close)
   return (
     <Dialog.Root open={open} onOpenChange={setOpen}>
       <Dialog.Trigger

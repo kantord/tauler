@@ -28,7 +28,7 @@ export function SiteHeader({
   menu?: ReactNode
 }) {
   return (
-    <header className="tu-header m sticky top-0 z-40 border-b border-rule bg-page text-label uppercase [html[data-bar-stuck]_&]:max-md:border-b-thin">
+    <header className="tu-header sticky top-0 z-40 border-b border-rule bg-page text-label uppercase [html[data-bar-stuck]_&]:max-md:border-b-thin">
       <div
         className={cn(
           'mx-auto flex max-w-page flex-wrap items-center justify-between gap-3 px-4 py-2',
@@ -89,7 +89,7 @@ export function SiteHeader({
 
 export function SiteFooter() {
   return (
-    <footer className="m relative mt-auto border-t border-rule bg-page text-label uppercase">
+    <footer className="relative mt-auto border-t border-rule bg-page text-label uppercase">
       <div className="mx-auto flex max-w-page flex-wrap items-center justify-between gap-4 px-6 py-4 text-ink-muted">
         <span className="flex items-center gap-2">
           <Logo id="logo-foot" dither={4.5} label="tauler" className="size-6" />

@@ -36,9 +36,6 @@ const variants = cva(
         default: 'min-h-10 px-4',
         // A call to action: larger, in sentence case.
         lg: 'min-h-[52px] px-6 text-base tracking-normal normal-case',
-        // A bare word in a line of text; lit, it becomes a filled tag.
-        inline:
-          'border-0 bg-transparent p-0 font-normal aria-[current=page]:px-3 aria-[current=page]:py-1 aria-[current=page]:font-semibold',
         segment: 'h-8 w-11 p-0',
         tab: 'min-h-10 px-1',
         // A square key, like a workspace number in a bar.
@@ -53,7 +50,7 @@ const variants = cva(
 )
 
 /** The classes for a variant and size, merged: `size` and `className` win
- * over the base classes they conflict with (`inline` drops the border). */
+ * over the base classes they conflict with (`lg` replaces `text-label`). */
 function buttonVariants(props?: Parameters<typeof variants>[0]) {
   return cn(variants(props))
 }

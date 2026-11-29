@@ -53,14 +53,14 @@ export default async function GetStartedSlide() {
                 <Step n={1}>Install Tauler from the terminal.</Step>
                 <Step n={2}>
                   Write your layout in{' '}
-                  <span className="m [overflow-wrap:anywhere]">
+                  <span className="font-mono [overflow-wrap:anywhere]">
                     ~/.config/tauler/layout.op.mdx
                   </span>
                   , or start from the example.
                 </Step>
                 <Step n={3}>
-                  Run <span className="m">tauler</span>. Tauler reloads the file
-                  on every save.
+                  Run <span className="font-mono">tauler</span>. Tauler reloads
+                  the file on every save.
                 </Step>
               </ol>
               <Terminal />
@@ -75,7 +75,7 @@ export default async function GetStartedSlide() {
 function Step({ n, children }: { n: number; children: ReactNode }) {
   return (
     <li className="flex gap-4">
-      <span className="m font-semibold text-orange-ink">{n}</span>
+      <span className="font-mono font-semibold text-orange-ink">{n}</span>
       <span>{children}</span>
     </li>
   )

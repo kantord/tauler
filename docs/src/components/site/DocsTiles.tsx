@@ -4,15 +4,11 @@ import { TOCProvider } from 'fumadocs-ui/components/toc'
 import { Icon } from '@/components/ui/icon'
 import type { ReactNode } from 'react'
 import type * as PageTree from 'fumadocs-core/page-tree'
-import { DocsNav, groupsOf, type NavGroup } from './DocsNav'
+import { DocsNav, groupsOf } from './DocsNav'
 import { DockedToc, HeadingBar } from './Toc'
 import { findNeighbour } from 'fumadocs-core/page-tree'
+import { getBreadcrumbItems } from 'fumadocs-core/breadcrumb'
 import type { TOCItemType } from 'fumadocs-core/toc'
-
-/** The label of the group holding the page, for the breadcrumb. */
-function groupLabel(groups: NavGroup[], url: string): string | undefined {
-  return groups.find((g) => g.items.some((i) => i.url === url))?.label
-}
 
 /**
  * A docs page laid out as three tiles — contents, the article, on this page.
@@ -37,7 +33,8 @@ export function DocsTiles({
   children: ReactNode
 }) {
   const groups = groupsOf(tree)
-  const group = groupLabel(groups, url)
+  // The separator above the page: its group's label in the contents.
+  const [group] = getBreadcrumbItems(url, tree, { includeSeparator: true })
   const { previous, next } = findNeighbour(tree, url)
   const headings = toc.filter((t) => t.depth <= 3)
 
@@ -79,7 +76,7 @@ export function DocsTiles({
               {group && (
                 <>
                   <Icon icon={ChevronRight} className="sep" />
-                  <span className="crumb">{group}</span>
+                  <span className="crumb">{group.name}</span>
                 </>
               )}
               <Icon icon={ChevronRight} className="sep" />

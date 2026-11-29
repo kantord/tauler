@@ -60,7 +60,10 @@ function TocList({
 /** The docked "on this page" window (768px and up). */
 export function DockedToc() {
   return (
-    <nav className="scroll px-3 pt-2 pb-3" aria-label="On this page contents">
+    <nav
+      className="min-h-0 overflow-y-auto px-3 pt-2 pb-3"
+      aria-label="On this page contents"
+    >
       <TocList size="docked" />
     </nav>
   )

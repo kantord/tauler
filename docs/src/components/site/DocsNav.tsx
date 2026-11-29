@@ -36,7 +36,7 @@ export function DocsNav({
   onNavigate?: () => void
 }) {
   return (
-    <nav aria-label="Docs" className="scroll px-2 pb-4">
+    <nav aria-label="Docs" className="min-h-0 overflow-y-auto px-2 pb-4">
       {groups.map((g, i) => (
         <div key={g.label ?? i}>
           {g.label && <div className="grp">{g.label}</div>}

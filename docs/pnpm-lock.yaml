@@ -288,9 +288,6 @@ importers:
       oxlint:
         specifier: 1.95.0
         version: 1.95.0
-      postcss:
-        specifier: 8.5.33
-        version: 8.5.33
       shiki:
         specifier: 4.6.0
         version: 4.6.0

@@ -1,5 +1,5 @@
 @import 'tailwindcss';
-@import 'fumadocs-ui/css/neutral.css';
+@import 'fumadocs-ui/css/shadcn.css';
 @import 'fumadocs-ui/css/preset.css';
 @import 'tw-animate-css';
 
@@ -72,25 +72,15 @@
   --wallpaper-ring-c: 0.11;
 }
 
-/* Fumadocs' own components (the search dialog) read these slots. */
+/* Fumadocs' own components (the search dialog) read --color-fd-* slots, which
+   the shadcn.css import points at the shadcn slots below. Two differ here: the
+   border is the heavy rule, and the error colour stays Fumadocs' own. */
 :root,
 .dark {
-  --color-fd-background: var(--page);
-  --color-fd-foreground: var(--ink);
-  --color-fd-muted: var(--page);
-  --color-fd-muted-foreground: var(--ink-muted);
-  --color-fd-popover: var(--raised);
-  --color-fd-popover-foreground: var(--ink);
-  --color-fd-card: var(--raised);
-  --color-fd-card-foreground: var(--ink);
   --color-fd-border: var(--rule);
-  --color-fd-primary: var(--orange);
-  --color-fd-primary-foreground: var(--on-orange);
-  --color-fd-secondary: var(--page);
-  --color-fd-secondary-foreground: var(--ink);
-  --color-fd-accent: var(--page);
-  --color-fd-accent-foreground: var(--ink);
-  --color-fd-ring: var(--orange-ink);
+}
+@theme static {
+  --color-fd-error: oklch(63.7% 0.237 25.331);
 }
 
 /* shadcn/ui components (components.json) read these slots. */
@@ -135,9 +125,6 @@
    variables the rules below read. */
 @theme {
   --text-caption: 0.6875rem; /* 11: our own fine print; text-xs stays Tailwind's 12 for Fumadocs */
-  --text-sm: 0.875rem; /* 14 */
-  --text-base: 1rem; /* 16 */
-  --text-xl: 1.25rem; /* 20: lead */
   --width-page: 1320px;
   /* Behind a drawer or dialog. Black in both themes: `ink` is nearly white
      in dark, and would lighten the page. */
@@ -273,25 +260,12 @@
   html:has([data-edge-to-edge]) {
     scrollbar-gutter: auto;
   }
-  body {
-    background: var(--page);
-    color: var(--ink);
-    font-family: var(--font-tu-text);
-  }
-}
-
-/* Unlayered: it has to beat the scroll lock's own injected style. */
-html > body[data-scroll-locked] {
-  margin-right: 0px !important;
-  --removed-body-scroll-bar-size: 0px !important;
 }
 
 /* The design has square corners everywhere except keycaps. A utility, so it
    also squares the rounded-* classes Fumadocs' search dialog carries. */
 @layer utilities {
-  .tu *,
-  [role='dialog'],
-  [role='dialog'] * {
+  .tu * {
     border-radius: 0;
   }
   /* Repeated here, after the rule above, which beats the utility. */
@@ -332,9 +306,6 @@ html > body[data-scroll-locked] {
     line-height: 0.9;
     letter-spacing: -0.01em;
   }
-  .tu .m {
-    font-family: var(--font-tu-mono);
-  }
   .tu kbd {
     font-family: var(--font-tu-mono);
     font-size: var(--text-xs);
@@ -353,17 +324,6 @@ html > body[data-scroll-locked] {
   }
   .tu a:hover {
     color: var(--orange-ink);
-  }
-
-  /* The wordmark's hatched square. */
-  .tu .mark {
-    width: 16px;
-    height: 16px;
-    border: var(--border-width-heavy) solid var(--rule);
-    background:
-      repeating-conic-gradient(var(--orange) 0 25%, transparent 0 50%) 0 0/4px
-        4px,
-      var(--raised);
   }
 
   /* ── Tiles: framed panels with a hatched title bar ─────────────────────── */
@@ -490,6 +450,10 @@ html > body[data-scroll-locked] {
     @apply text-label;
     color: var(--ink-muted);
     margin: 48px 0 12px;
+    /* Temporary: the path-traced room behind it is busy, so the label gets a
+       solid patch of page colour. */
+    background: var(--page);
+    padding: 8px 12px;
     scroll-margin-top: calc(var(--tu-header-h) + 12px);
   }
   .tu .wslabel h1 {
@@ -542,13 +506,6 @@ html > body[data-scroll-locked] {
     font-size: var(--text-sm);
     line-height: 1.7;
     overflow-x: auto;
-  }
-
-  /* The contents and "on this page" lists, docked or in the drawer, scroll on
-     their own when they are taller than their room. */
-  .tu .scroll {
-    min-height: 0;
-    overflow-y: auto;
   }
 
   /* Sub-panels: code blocks (callouts are components/ui/alert.tsx) */
@@ -816,10 +773,6 @@ html > body[data-scroll-locked] {
     border-top: var(--border-width-thin) solid var(--line);
     margin: 32px 0;
   }
-  .tu .art img {
-    max-width: 100%;
-    height: auto;
-  }
   .tu .art :not(pre) > code {
     font-family: var(--font-tu-mono);
     font-size: var(--text-sm);
@@ -855,9 +808,6 @@ html > body[data-scroll-locked] {
     font-size: var(--text-sm);
     line-height: 1.7;
     overflow-x: auto;
-  }
-  .tu pre.code code {
-    font-family: inherit;
   }
   /* Code panels are dark in both site themes, so they always take Shiki's
      dark-theme values (source.config.ts registers the same palette for both). */
@@ -895,13 +845,5 @@ html > body[data-scroll-locked] {
   }
   .tu tr:last-child td {
     border-bottom: 0;
-  }
-
-  /* Temporary: the home page's path-traced background (room/) is
-     busy where the wallpaper was pale and quiet, so text that sat straight on
-     the wallpaper gets a solid patch of page colour behind it. */
-  .tu .on-room .wslabel {
-    background: var(--page);
-    padding: 8px 12px;
   }
 }

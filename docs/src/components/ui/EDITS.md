@@ -28,6 +28,7 @@ from `@/lib/utils`, and the files are formatted with oxfmt (single quotes, trail
 | 2026-11-25 | The base classes take their label type from the `text-label` utility; `tracking-[.08em]` and the tracking token are gone. `font-mono` stays: a size that swaps `text-label` for `text-base` (`lg`, `icon`) still needs it. | Letter-spacing is part of a text style (see DESIGN.md). |
 | 2026-11-25 | New `keycap` variant (4px corners via `rounded-key`, heavy border, card fill). | The "on this page" heading bar below 768px is a keycap; `--radius-key` is the design system's one rounded corner. |
 | 2026-11-28 | New `tab` and `segment` variants and sizes; `keycap` is normal case and medium weight. | The header's current link takes an orange edge, not a fill; the drawer's theme control is a two-way switch. |
+| 2026-11-28 | The `inline` size is removed. | Nothing renders it. |
 
 ## alert.tsx
 
