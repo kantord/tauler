@@ -41,8 +41,8 @@ color = "=0.3.3"
 # The QuickJS half: registration, the `EsEntry` table and `UiComponent::js_fn`. Enabled by
 # `tauler`, never by the web build — `rquickjs-sys` compiles QuickJS from C and there is no
 # wasm32-unknown-unknown sysroot for it (ADR 0025).
-rquickjs = { version = "=0.14.0", features = ["loader"], optional = true }
-rquickjs-serde = { version = "=0.8.0", optional = true }
+rquickjs = { version = "=0.15.0", features = ["loader"], optional = true }
+rquickjs-serde = { version = "=0.9.0", optional = true }
 optative-script = { version = "=0.0.13", optional = true }
 # The Store compile pass (`tauler-core/src/store_pass.rs`, issue #271): enabled by `tauler` and by
 # `tauler-docgen`, never by the web build. The same versions `optative-script` already
