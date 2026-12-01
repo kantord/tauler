@@ -6,7 +6,7 @@
  *
  * The room is anchored to the page, like the wallpaper it is drawn with
  * (wallpaper-gl.ts): it fills the bottom ROOM_HEIGHT of the first screen,
- * the full width (these pages drop the scrollbar gutter, see
+ * the full width (the home page drops the scrollbar gutter, see
  * <Wallpaper edgeToEdge />), and scrolls away with the content. Its aspect
  * runs from about 0.9 on a phone held upright to 12 on a short, very wide
  * window; room.ts frames the camera to whatever box it gets.

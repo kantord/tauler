@@ -279,6 +279,9 @@ importers:
       culori:
         specifier: 4.0.2
         version: 4.0.2
+      esbuild:
+        specifier: 0.28.2
+        version: 0.28.2
       html-validate:
         specifier: 11.23.0
         version: 11.23.0
@@ -288,9 +291,6 @@ importers:
       oxlint:
         specifier: 1.95.0
         version: 1.95.0
-      postcss:
-        specifier: 8.5.34
-        version: 8.5.34
       shiki:
         specifier: 4.6.0
         version: 4.6.0

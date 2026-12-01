@@ -11,6 +11,7 @@ import {
   ROOM_HUE_SUB,
   wallpaperGrid,
 } from '../src/components/site/wallpaper/wallpaper-grid'
+import { WALLPAPER_SCRIPT } from '../src/components/site/wallpaper/script-url'
 import {
   THRESHOLDS,
   oklchToRgb,
@@ -249,12 +250,14 @@ const CASES = [
     scroll: ['deep'],
   },
   {
-    path: '/docs/layout-file/',
+    // The docs pages paint only a faded band below 768px, so the phone-sized
+    // full-wallpaper case is the home page.
+    path: '/',
     width: 390,
     height: 844,
     dpr: 2,
     theme: 'dark',
-    scroll: [0, 2345.6],
+    scroll: [0],
   },
 ] as const
 
@@ -480,6 +483,57 @@ for (const softwareGl of [true, false]) {
   })
 }
 
+// A hidden wallpaper, or one removed from the page, has a canvas of zero size,
+// which the shader cannot draw (WebGL's drawing buffer is at least 1x1):
+// nothing is drawn until it has a size again.
+test('a wallpaper without a size is not drawn, from the shader', async ({
+  playwright,
+}, testInfo) => {
+  test.skip(testInfo.project.name !== 'desktop', 'the window is set here')
+  await withWallpaper(
+    playwright,
+    testInfo,
+    { width: 1280, height: 800, softwareGl: true },
+    '/docs/',
+    async (page) => {
+      await scrollTo(page, 0)
+      const warnings: string[] = []
+      page.on('console', (message) => {
+        // the site's own warnings: the browser adds some about its GPU
+        if (
+          message.type() === 'warning' &&
+          message.text().startsWith('tauler:')
+        )
+          warnings.push(message.text())
+      })
+      const host = page.locator('.tauler-wallpaper')
+      /** Forgets the last draw, restyles the wallpaper and lets it resize. */
+      const restyle = (property: string, value: string) =>
+        host.evaluate(
+          (element: HTMLElement, [property, value]) => {
+            delete element.dataset.drawn
+            element.style.setProperty(property, value)
+            return new Promise<void>((done) =>
+              requestAnimationFrame(() => requestAnimationFrame(() => done())),
+            )
+          },
+          [property, value] as const,
+        )
+      for (const [property, none] of [
+        ['display', 'none'],
+        ['width', '0px'],
+      ]) {
+        await restyle(property, none)
+        expect(warnings, `${property}: ${none}`).toEqual([])
+        await expect(host).toHaveAttribute('data-renderer', 'webgl2')
+        await expect(host).not.toHaveAttribute('data-drawn')
+        await restyle(property, '')
+        await expect(host).toHaveAttribute('data-drawn', /^\d+ [1-9]\d*$/)
+      }
+    },
+  )
+})
+
 // The room's hue grid is ROOM_HUE_SUB times finer than the wallpaper's (see
 // wallpaper-grid.ts): the palette holds both, and the wallpaper's level q is
 // column q * ROOM_HUE_SUB. CI's software WebGL draws no room, so these check
@@ -575,3 +629,139 @@ for (const [theme, colours] of Object.entries(THEME_COLOURS)) {
     expect(worst(1)).toBeGreaterThanOrEqual(45)
   })
 }
+
+// A page load draws the wallpaper by its own script (WALLPAPER_SCRIPT), ahead
+// of the app's JavaScript, and React takes it over once it is there.
+
+const APP_SCRIPTS = '**/_next/static/**/*.js'
+
+/** data-drawn once a slice with a height has been drawn. */
+const DRAWN = /^\d+ [1-9]\d*$/
+
+/** Holds back the requests for `url` until the returned function is called. */
+async function hold(page: Page, url: string) {
+  let release!: () => void
+  const released = new Promise<void>((resolve) => (release = resolve))
+  await page.route(url, async (route) => {
+    await released
+    await route.continue()
+  })
+  return release
+}
+
+/** Opens and closes the search dialog: only a hydrated page can. */
+async function hydrated(page: Page) {
+  const dialog = page.getByRole('dialog')
+  await expect(async () => {
+    await page
+      .getByRole('button', { name: /search/i })
+      .first()
+      .click()
+    await expect(dialog).toBeVisible({ timeout: 1000 })
+  }).toPass()
+  await page.keyboard.press('Escape')
+  await expect(dialog).toBeHidden()
+}
+
+/**
+ * Waits, on a hydrated page, until React has the wallpaper: it asks for it by
+ * import()ing the script, and its import() resolves before this later one.
+ * Then two frames, for a wallpaper still waiting to start.
+ */
+async function takenOver(page: Page) {
+  await page.evaluate(async (url) => {
+    await import(url)
+    for (let frame = 0; frame < 2; frame++)
+      await new Promise((done) => requestAnimationFrame(() => setTimeout(done)))
+  }, WALLPAPER_SCRIPT)
+}
+
+for (const path of ['/', '/docs/']) {
+  test(`the wallpaper is drawn without the app's JavaScript: ${path}`, async ({
+    page,
+  }, testInfo) => {
+    test.skip(testInfo.project.name !== 'desktop', 'no layout involved')
+    let blocked = 0
+    await page.route(APP_SCRIPTS, (route) => {
+      blocked++
+      return route.abort()
+    })
+    await page.goto(path)
+    const host = page.locator('.tauler-wallpaper')
+    await expect(host).toHaveAttribute('data-drawn', DRAWN)
+    await expect(host.locator('canvas')).toHaveCount(1)
+    expect(blocked).toBeGreaterThan(0)
+  })
+}
+
+test('React takes over the wallpaper drawn before it', async ({
+  page,
+}, testInfo) => {
+  test.skip(testInfo.project.name !== 'desktop', 'no layout involved')
+  const problems: string[] = []
+  page.on('pageerror', (error) => problems.push(`pageerror: ${error.message}`))
+  page.on('console', (message) => {
+    // the site's own warnings: the browser adds some about its GPU
+    if (
+      message.type() === 'error' ||
+      (message.type() === 'warning' && message.text().startsWith('tauler:'))
+    )
+      problems.push(message.text())
+  })
+  let requests = 0
+  page.on('request', (request) => {
+    if (new URL(request.url()).pathname === WALLPAPER_SCRIPT) requests++
+  })
+  const release = await hold(page, APP_SCRIPTS)
+  await page.goto('/docs/', { waitUntil: 'domcontentloaded' })
+  await expect(page.locator('.tauler-wallpaper')).toHaveAttribute(
+    'data-drawn',
+    DRAWN,
+  )
+  const canvas = page.locator('.tauler-wallpaper canvas')
+  const early = await canvas.elementHandle()
+  release()
+  await hydrated(page)
+  await takenOver(page)
+  await expect(canvas).toHaveCount(1)
+  expect(await canvas.evaluate((now, early) => now === early, early)).toBe(true)
+  expect(requests).toBe(1)
+  expect(problems).toEqual([])
+})
+
+test('navigating leaves one wallpaper, also before its script has arrived', async ({
+  page,
+}, testInfo) => {
+  test.skip(testInfo.project.name !== 'desktop', 'the header links are used')
+  const release = await hold(page, `**${WALLPAPER_SCRIPT}`)
+  // the script holds back DOMContentLoaded, so do not wait for it
+  await page.goto('/docs/', { waitUntil: 'commit' })
+  await hydrated(page)
+  /** Follows a header link, without loading a new page. */
+  const follow = async (name: string, url: RegExp) => {
+    await page.evaluate(() => Object.assign(window, { samePage: true }))
+    await page
+      .getByRole('navigation', { name: 'Site' })
+      .getByRole('link', { name, exact: true })
+      .click()
+    await expect(page).toHaveURL(url)
+    expect(await page.evaluate(() => 'samePage' in window)).toBe(true)
+  }
+  const host = page.locator('.tauler-wallpaper')
+  const oneWallpaper = async () => {
+    await expect(host).toHaveAttribute('data-drawn', DRAWN)
+    await takenOver(page)
+    await expect(host).toHaveCount(1)
+    await expect(host.locator('canvas')).toHaveCount(1)
+  }
+
+  await follow('home', /\/$/)
+  await expect(host).toHaveAttribute('data-edge-to-edge')
+  await expect(host.locator('canvas')).toHaveCount(0)
+  release()
+  await oneWallpaper()
+
+  await follow('docs', /\/docs\/$/)
+  await expect(host).not.toHaveAttribute('data-edge-to-edge')
+  await oneWallpaper()
+})

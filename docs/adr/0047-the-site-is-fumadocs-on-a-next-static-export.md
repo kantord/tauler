@@ -63,6 +63,8 @@ formatter for `.astro` templates; with no `.astro` files left, that reason is go
 
 ## Amendment: the home page is a background, the landing content is on slides
 
+> Superseded in part by "the draft slides are deleted" below: there are no slides.
+
 The home page is only the top bar, the logo and a background; the landing content is on
 three slide pages (`/overview/`, `/principles/`, `/get-started/`), one per header
 workspace button, which share the background. The slides are drafts (below), so the
@@ -125,6 +127,8 @@ and the shader.
 
 ## Amendment: the slides are drafts
 
+> Superseded by "the draft slides are deleted" below.
+
 The three workspace slides (`/overview/`, `/principles/`, `/get-started/`) are
 unfinished, so they are drafts: `next dev` serves them, the published site does
 not have them. The published site is the home page and the docs.
@@ -163,6 +167,9 @@ tracking, and an orange `focus-visible` outline. The variants are `default`
 `default`, `lg` (the slides' calls to action), `inline` (the header's text links)
 and `icon` (the workspace keys).
 
+> Superseded in part by "the draft slides are deleted" below, which lists the
+> variants and sizes that remain.
+
 A link that looks like a button is a Next `Link` with `buttonVariants()` as its
 class, not a `Button` with a `render` prop: Base UI's Button puts button
 semantics (`role="button"`) on any element it renders, and its docs say not to
@@ -175,3 +182,42 @@ rule lit every bar in the callout, the nested panel's too.
 
 The docs chrome (sidebar, table of contents, search dialog) and the tiles' title
 bars stay hand-built CSS: they are window chrome, not controls.
+
+## Amendment: narrow screens
+
+The chrome has three layouts by width (`DocsTiles.tsx`): below 768px the article is
+frameless, the contents are a drawer opened from a header menu button and "on this page"
+is a heading bar that sticks under the header; from 768px the contents and "on this page"
+are two sticky tiles in one left column; from 1024px "on this page" moves to its own
+right-hand column.
+
+The drawer is Base UI's dialog, already a dependency. Fumadocs' drawer parts
+(`SidebarDrawerContent`, checked in fumadocs-ui 16.19.7) have no focus trap, and Escape
+is handled only by the sidebar provider of Fumadocs' own layout.
+
+Which heading is being read comes from Fumadocs' `TOCProvider`, one source for both lists
+and the bar. It looks again only when a heading enters or leaves the screen, so after a
+long jump it can keep showing an earlier answer, and where several headings are on screen
+the first one wins, so a short last section may never be marked.
+
+The markup of the drawer, the lists and the bar is ours: the design shares almost none of
+Fumadocs' markup, so adopting it would have meant overriding most of it, the cost this ADR
+chose to avoid by owning the chrome.
+
+The search dialog stays Fumadocs', shaped by class names. Its result rows are ours
+(`src/lib/search-results.ts`): Fumadocs shows every matching block in full, the design
+a title, a path and up to two lines of text per page or section.
+
+## Amendment: the draft slides are deleted
+
+The three draft slides (`/overview/`, `/principles/`, `/get-started/`) are removed
+from the source, not only from the build. They were unfinished, nothing published
+used them, and their components, styles, button variants, tests and the
+development-only page extension (`page.draft.tsx`, `src/lib/drafts.ts`,
+`DOCS_DEV_URL`) all had to be carried along. The site is the home page, the docs and
+the unlisted devtools pages, and `next dev` has the same routes as the build. The
+deleted pages are in git history.
+
+`Button` keeps the variants `default`, `outline`, `keycap`, `tab` and `segment`, and
+the sizes `default`, `segment`, `tab` and `icon`. `default` is no longer rendered
+anywhere; it stays as the component's default variant.

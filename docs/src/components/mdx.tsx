@@ -50,8 +50,8 @@ function CalloutContainer({
 }) {
   // A container without a title still gets the design's labelled bar.
   const hasTitle = Array.isArray(children)
-    ? children.some((c) => isValidElement(c) && c.type === CalloutTitle)
-    : isValidElement(children) && children.type === CalloutTitle
+    ? children.some((c) => isValidElement(c) && c.type === AlertTitle)
+    : isValidElement(children) && children.type === AlertTitle
   const fallback = {
     info: 'note',
     warning: 'caution',
@@ -64,14 +64,6 @@ function CalloutContainer({
       {children}
     </Alert>
   )
-}
-
-function CalloutTitle({ children }: { children: ReactNode }) {
-  return <AlertTitle>{children}</AlertTitle>
-}
-
-function CalloutDescription({ children }: { children: ReactNode }) {
-  return <AlertDescription>{children}</AlertDescription>
 }
 
 // Headings without Fumadocs' anchor-link decoration; ids still come from
@@ -99,8 +91,8 @@ export function getMDXComponents(components?: MDXComponents) {
       </div>
     ),
     CalloutContainer,
-    CalloutTitle,
-    CalloutDescription,
+    CalloutTitle: AlertTitle,
+    CalloutDescription: AlertDescription,
     TaulerExample,
     TaulerExamples,
     ...components,

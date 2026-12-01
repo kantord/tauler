@@ -33,5 +33,5 @@ Six rules came out of it and are easy to undo by accident:
   header and footer rules, and controls; thin for anything nested inside a tile. Page width is one
   token, `--width-page`.
 
-There are three font families: Archivo (display), DM Sans (text) and IBM Plex Mono. Oswald was dropped; the
-workspace keys use mono. All three are SIL OFL and come from npm (ADR 0032).
+There are three font families: Archivo (display), DM Sans (text) and IBM Plex Mono. Oswald was dropped.
+All three are SIL OFL and come from npm (ADR 0032).

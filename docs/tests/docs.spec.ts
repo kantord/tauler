@@ -15,20 +15,11 @@ import { WALLPAPER } from '../src/components/site/wallpaper/options'
 import { ROOM_HUE_SUB } from '../src/components/site/wallpaper/wallpaper-grid'
 import { ROOM_EASE_IN, ROOM_WAVE } from '../src/components/site/room/room-size'
 
-// The workspace slides are drafts: only `next dev` serves them, so their
-// tests run only with DOCS_DEV_URL set (see playwright.config.ts), and the
-// production build is checked for having none of them.
-const AGAINST_DEV = !!process.env.DOCS_DEV_URL
-const SLIDE_PATHS = ['/overview/', '/principles/', '/get-started/']
-const slidesOnly = () =>
-  test.skip(!AGAINST_DEV, 'the slides are drafts, served only by next dev')
-
 // Every project in playwright.config.ts is a different device breakpoint —
 // these run at all seven, so a layout break at one width doesn't slip
 // through untested.
 const ROUTES = [
   '/',
-  ...(AGAINST_DEV ? SLIDE_PATHS : []),
   '/docs/',
   '/docs/layout-file/',
   '/docs/elements/',
@@ -70,9 +61,16 @@ for (const route of ROUTES) {
   })
 }
 
+/** The contents nav: docked from 768px, in the menu drawer below it. */
+async function contentsNav(page: Page) {
+  const menu = page.getByRole('button', { name: 'Open menu' })
+  if (await menu.isVisible()) await menu.click()
+  return page.getByRole('navigation', { name: 'Docs' })
+}
+
 test('the contents tile links every page', async ({ page }) => {
   await page.goto('/docs/layout-file/')
-  const contents = page.getByRole('navigation', { name: 'Docs' })
+  const contents = await contentsNav(page)
   await expect(
     contents.getByRole('link', { name: 'Elements and styling' }),
   ).toBeVisible()
@@ -81,9 +79,19 @@ test('the contents tile links every page', async ({ page }) => {
   ).toHaveAttribute('aria-current', 'page')
 })
 
-test('the theme toggle switches between light and dark', async ({ page }) => {
+test('the theme control switches between light and dark', async ({ page }) => {
   await page.goto('/docs/layout-file/')
   const html = page.locator('html')
+  const menu = page.getByRole('button', { name: 'Open menu' })
+  if (await menu.isVisible()) {
+    // Below 768px: the drawer's two-way switch, covered in narrow-layout.
+    await menu.click()
+    await page.getByRole('button', { name: 'Dark mode' }).click()
+    await expect(html).toHaveClass(/dark/)
+    await page.getByRole('button', { name: 'Light mode' }).click()
+    await expect(html).toHaveClass(/light/)
+    return
+  }
   const toggle = page.getByRole('button', {
     name: /switch to (light|dark) mode/i,
   })
@@ -106,7 +114,7 @@ for (const path of ['/', '/docs/']) {
     await page.goto(path)
     const header = page.getByRole('banner')
     await expect(
-      header.getByRole('link', { name: 'tauler on GitHub' }),
+      header.getByRole('link', { name: 'Star on GitHub' }),
     ).toHaveAttribute('href', 'https://github.com/kantord/tauler')
     await expect(header.getByText(/focus:/i)).toHaveCount(0)
   })
@@ -146,16 +154,19 @@ test('separator entries group the flat sidebar, no sub-groups', async ({
   page,
 }) => {
   await page.goto('/docs/data/streams/')
-  const contents = page.getByRole('navigation', { name: 'Docs' })
+  const contents = await contentsNav(page)
   await expect(
     contents.getByText('Dynamic data', { exact: true }),
   ).toBeVisible()
   await expect(
     contents.getByText('State management', { exact: true }),
   ).toBeVisible()
-  await expect(
-    page.getByRole('navigation', { name: 'Breadcrumb' }),
-  ).toContainText('Dynamic data')
+  // The breadcrumb strip belongs to the article's tile, which is frameless
+  // (no title bar, no breadcrumb) below 768px.
+  if ((page.viewportSize()?.width ?? 0) >= 768)
+    await expect(
+      page.getByRole('navigation', { name: 'Breadcrumb' }),
+    ).toContainText('Dynamic data')
 })
 
 test('the header and the side tiles stay in view while the article scrolls', async ({
@@ -185,11 +196,6 @@ test('the home page is the logo on the background, and nothing else', async ({
   await expect(page.getByRole('contentinfo')).toHaveCount(0)
   await expect(page.locator('.tile')).toHaveCount(0)
   await expect(page.getByText(/^focus:/i)).toHaveCount(0)
-  await expect(
-    page
-      .getByRole('navigation', { name: 'Workspaces' })
-      .locator('[aria-current]'),
-  ).toHaveCount(0)
 })
 
 test('the home page credits the photo that inspired the room and the renderer', async ({
@@ -211,111 +217,6 @@ test('the home page credits the photo that inspired the room and the renderer', 
     await expect(link).toHaveAttribute('href', href)
   }
   await expect(page.getByText(/white room/i)).toHaveCount(0)
-})
-
-const SLIDES = [
-  { path: '/overview/', ws: '1, overview', windows: ['about', 'file'] },
-  {
-    path: '/principles/',
-    ws: '2, principles',
-    windows: ['principles', 'tick', 'streams', 'reload'],
-  },
-  {
-    path: '/get-started/',
-    ws: '3, get started',
-    windows: ['get started', 'layout.op.mdx', 'install'],
-  },
-]
-
-test('the published build has no slides and no workspace buttons', async ({
-  page,
-  request,
-}) => {
-  test.skip(AGAINST_DEV, 'next dev serves the drafts')
-  for (const path of SLIDE_PATHS) {
-    expect((await request.get(path)).status(), path).toBe(404)
-  }
-  for (const path of ['/', '/docs/']) {
-    await page.goto(path)
-    await expect(page.getByRole('navigation', { name: 'Site' })).toBeVisible()
-    await expect(
-      page.getByRole('navigation', { name: 'Workspaces' }),
-    ).toHaveCount(0)
-  }
-  const xml = await (await request.get('/sitemap.xml')).text()
-  for (const path of SLIDE_PATHS) expect(xml).not.toContain(path)
-})
-
-for (const slide of SLIDES) {
-  test(`${slide.path} is its workspace's slide`, async ({ page }) => {
-    slidesOnly()
-    await page.goto(slide.path)
-    for (const name of slide.windows) {
-      await expect(
-        page.getByRole('button', { name, exact: true }),
-      ).toBeVisible()
-    }
-    await expect(
-      page
-        .getByRole('navigation', { name: 'Workspaces' })
-        .getByRole('link', { name: slide.ws }),
-    ).toHaveAttribute('aria-current', 'page')
-    await expect(page.locator('.tile.on > .bar')).toHaveText(slide.windows[0])
-    await expect(page.getByRole('banner').getByText(/focus:/i)).toHaveCount(0)
-    await expect(page.locator('.tauler-wallpaper canvas')).toHaveCount(1)
-    await expect(page.getByRole('contentinfo')).toHaveCount(1)
-  })
-}
-
-test('clicking a title bar on a slide moves focus to that window', async ({
-  page,
-}) => {
-  slidesOnly()
-  await page.goto('/get-started/')
-  // Hydration can lag the first paint; retry the click until it takes.
-  await expect(async () => {
-    await page.getByRole('button', { name: 'install' }).click()
-    await expect(page.locator('.sub.on > .sbar')).toHaveText('install', {
-      timeout: 500,
-    })
-  }).toPass()
-  await expect(page.locator('.sub.on')).toHaveCount(1)
-  await expect(page.locator('.tile.on')).toHaveCount(1)
-})
-
-test('the workspace buttons move between the slides', async ({ page }) => {
-  slidesOnly()
-  await page.goto('/')
-  const workspaces = page.getByRole('navigation', { name: 'Workspaces' })
-  await workspaces.getByRole('link', { name: '2, principles' }).click()
-  await expect(page).toHaveURL(/\/principles\/$/)
-  await expect(
-    workspaces.getByRole('link', { name: '2, principles' }),
-  ).toHaveAttribute('aria-current', 'page')
-  await workspaces.getByRole('link', { name: '1, overview' }).click()
-  await expect(page).toHaveURL(/\/overview\/$/)
-})
-
-test('previous and next walk the slides from home to the docs', async ({
-  page,
-}) => {
-  slidesOnly()
-  await page.goto('/overview/')
-  const step = (direction: 'previous' | 'next') =>
-    page.getByRole('link', { name: new RegExp(`^${direction}`) })
-  await step('next').click()
-  await expect(page).toHaveURL(/\/principles\/$/)
-  await step('next').click()
-  await expect(page).toHaveURL(/\/get-started\/$/)
-  await step('previous').click()
-  await expect(page).toHaveURL(/\/principles\/$/)
-  await step('previous').click()
-  await expect(page).toHaveURL(/\/overview\/$/)
-  await step('previous').click()
-  await expect(page).toHaveURL(/\/$/)
-  await page.goto('/get-started/')
-  await step('next').click()
-  await expect(page).toHaveURL(/\/docs\/$/)
 })
 
 test('the wallpaper draws behind the page', async ({ page }) => {
@@ -342,6 +243,26 @@ test('without hardware WebGL the home page falls back to the wallpaper', async (
     '2d',
   )
   await expect(page.locator('[data-room]')).toHaveCount(0)
+})
+
+test('the text-code style sets the type and leaves the colour alone', async ({
+  page,
+}, testInfo) => {
+  test.skip(testInfo.project.name !== 'desktop', 'one width is enough')
+  await page.goto('/docs/')
+  const style = await page.evaluate(() => {
+    const parent = document.createElement('div')
+    parent.style.color = 'rgb(1, 2, 3)'
+    const child = document.createElement('span')
+    child.className = 'text-code'
+    child.textContent = 'x'
+    parent.append(child)
+    document.body.append(parent)
+    const { color, fontSize } = getComputedStyle(child)
+    return { color, fontSize }
+  })
+  // The size shows the style applies at all.
+  expect(style).toEqual({ color: 'rgb(1, 2, 3)', fontSize: '14px' })
 })
 
 type Box = { x: number; y: number; width: number; height: number }
@@ -610,25 +531,26 @@ async function onGrid(page: Page, top: number) {
   )
 }
 
-// The room is anchored to the page like the wallpaper: on a slide that
+// The room is anchored to the page like the wallpaper: on a page that
 // scrolls, it scrolls with the content, cell for cell. With the page's
 // content hidden, the window shows the same page rows of background
 // wherever it is scrolled to, byte for byte, the room's included, and
-// everything stays on the page's grid at a fractional ratio too.
+// everything stays on the page's grid at a fractional ratio too. The home
+// page barely scrolls, so the test makes it two windows tall.
 for (const { dpr, scroll } of [
   { dpr: 1, scroll: 211 },
   { dpr: 1.25, scroll: 317.6 },
 ]) {
-  test(`with a GPU the room scrolls with a slide, at ${dpr}x`, async ({
+  test(`with a GPU the room scrolls with the page, at ${dpr}x`, async ({
     playwright,
   }, testInfo) => {
     test.skip(testInfo.project.name !== 'desktop', 'one width is enough')
-    slidesOnly()
     await withConvergedRoom(
       playwright,
       testInfo,
-      { width: 390, height: 844, dpr, theme: 'dark', path: '/overview/' },
+      { width: 390, height: 844, dpr, theme: 'dark' },
       async ({ page }) => {
+        await page.addStyleTag({ content: 'body { min-height: 200svh }' })
         const at = () =>
           page.evaluate(() => Math.round(scrollY * devicePixelRatio))
         const before = {
@@ -1269,12 +1191,4 @@ test('a ratio in prose stays literal text, not a directive', async ({
   ).toContainText('3:1')
   await expect(article.locator('p div')).toHaveCount(0)
   expect(nestingErrors).toEqual([])
-})
-
-test('the sitemap lists the slides', async ({ request }) => {
-  slidesOnly()
-  const xml = await (await request.get('/sitemap.xml')).text()
-  for (const path of SLIDE_PATHS) {
-    expect(xml).toContain(`https://tauler.dev${path}<`)
-  }
 })

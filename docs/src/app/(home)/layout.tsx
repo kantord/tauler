@@ -1,10 +1,8 @@
 import type { ReactNode } from 'react'
 import { Wallpaper } from '@/components/site/Wallpaper'
 
-// The home page and its workspace slides share the background, the
-// wallpaper with the path-traced room, so moving between them keeps the
-// room. Each page draws its own header; the slides draw the footer, the
-// home page has none.
+// The home page's background is the wallpaper with the path-traced room. The
+// page draws its own header and has no footer.
 export default function Layout({ children }: { children: ReactNode }) {
   return (
     <>
