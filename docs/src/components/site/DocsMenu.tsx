@@ -1,6 +1,7 @@
 'use client'
 import { Dialog } from '@base-ui/react/dialog'
 import { Menu, X } from 'lucide-react'
+import { useMediaQuery } from 'fumadocs-core/utils/use-media-query'
 import { useOnChange } from 'fumadocs-core/utils/use-on-change'
 import { usePathname } from 'next/navigation'
 import { useState } from 'react'
@@ -30,6 +31,8 @@ export function DocsMenu({ groups }: { groups: NavGroup[] }) {
   const close = () => setOpen(false)
   // Back and Forward change the page under the drawer.
   useOnChange(pathname, close)
+  // From Tailwind's `md` up the drawer is hidden, but open it stays modal.
+  useOnChange(useMediaQuery('(min-width: 48rem)'), close)
   return (
     <Dialog.Root open={open} onOpenChange={setOpen}>
       <Dialog.Trigger
@@ -64,7 +67,7 @@ export function DocsMenu({ groups }: { groups: NavGroup[] }) {
               <Icon icon={X} />
             </Dialog.Close>
           </div>
-          <div className="flex items-center justify-between gap-3 border-b-thin border-line px-5 py-3">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b-thin border-line px-5 py-3">
             <a
               href="https://github.com/kantord/tauler"
               className={buttonVariants({ variant: 'outline' })}

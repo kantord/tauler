@@ -427,6 +427,50 @@ test('a heading bar scrolled past at a wide size is stuck after narrowing the wi
     .toEqual([0, 57, 0])
 })
 
+test('widening the window past the breakpoint closes the open drawer', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto(PAGE)
+  await page.waitForTimeout(150)
+  await page.getByRole('button', { name: 'Open menu' }).click()
+  await expect(page.getByRole('dialog')).toBeVisible()
+
+  await page.setViewportSize({ width: 1024, height: 844 })
+
+  // Role locators only match what is in the accessibility tree, which an open
+  // modal removes the page from.
+  await expect(page.getByRole('banner')).toBeVisible()
+  await expect(page.getByRole('article')).toBeVisible()
+  await wheelDown(page, 100, async () => (await scrollY(page)) > 0)
+
+  // Closed, not merely out of sight at this width.
+  await page.setViewportSize({ width: 390, height: 844 })
+  await expect(page.getByRole('dialog')).toBeHidden()
+})
+
+test("at 320px the drawer's theme buttons are on the screen", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 640 })
+  await page.goto(PAGE)
+  await page.waitForTimeout(150)
+  await page.getByRole('button', { name: 'Open menu' }).click()
+  const drawer = page.getByRole('dialog')
+  await expect(drawer).toBeVisible()
+
+  const themes = drawer.getByRole('button', { name: /\b(light|dark) mode\b/i })
+  await expect(themes.first()).toBeVisible()
+  const frame = (await drawer.boundingBox())!
+  for (const button of await themes.all()) {
+    const name = (await button.getAttribute('aria-label'))!
+    await expect(button, name).toBeInViewport({ ratio: 1 })
+    const box = (await button.boundingBox())!
+    expect(box.x, name).toBeGreaterThanOrEqual(frame.x)
+    expect(box.x + box.width, name).toBeLessThanOrEqual(frame.x + frame.width)
+  }
+})
+
 // A tablet held upright, or a narrow window: still the phone arrangement, so
 // the article has no frame.
 for (const width of [700, 767]) {

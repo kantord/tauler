@@ -11,11 +11,37 @@ import {
   SearchDialogOverlay,
   type SharedProps,
 } from 'fumadocs-ui/components/dialog/search'
-import { useStaticSearch } from 'fumadocs-core/search/client'
+import { experimental_useSearch as useSearch } from 'fumadocs-core/search/client'
+import { staticClient } from 'fumadocs-core/search/client/orama-static'
 import { X } from 'lucide-react'
 import { useMemo } from 'react'
 import { Icon } from '@/components/ui/icon'
-import { summarise, type Result, type Segment } from '@/lib/search-results'
+import {
+  summarise,
+  withHeadings,
+  type Result,
+  type Segment,
+} from '@/lib/search-results'
+
+// More results than the index holds.
+const ALL = 1_000_000
+const matches = staticClient()
+// With no query, this one lists every heading. Both read one download.
+const headings = staticClient({
+  search: {
+    where: { type: 'heading' },
+    limit: ALL,
+    groupBy: { properties: ['page_id'], maxResult: ALL },
+  },
+})
+
+async function searchSections(query: string) {
+  const [hits, all] = await Promise.all([
+    matches.search(query),
+    headings.search(''),
+  ])
+  return withHeadings(hits, all)
+}
 
 // Static search: the index is prerendered at /api/search and filtered in the
 // browser, which is all a GitHub Pages host can serve. The classes give
@@ -23,7 +49,7 @@ import { summarise, type Result, type Segment } from '@/lib/search-results'
 // 12px from the edges on a phone and 600px wide, 80px down, from 768px.
 // 82 and 150px are what sits above, around and below the result list.
 export default function DefaultSearchDialog(props: SharedProps) {
-  const search = useStaticSearch()
+  const search = useSearch(searchSections)
   const results = useMemo(
     () => search.data && summarise(search.data.items, search.data.query),
     [search.data],

@@ -2,11 +2,11 @@ import { test, expect } from '@playwright/test'
 import type { SearchResultItem } from 'fumadocs-core/search/client'
 import { summarise, type Result } from '../src/lib/search-results'
 
-// How raw search hits become the search dialog's rows. No browser: the same
-// answer at every size.
+// How raw search hits become the search dialog's rows. Nothing here depends
+// on the screen size.
 // oxlint-disable-next-line no-empty-pattern
 test.beforeEach(({}, testInfo) => {
-  test.skip(testInfo.project.name !== 'desktop', 'a pure function')
+  test.skip(testInfo.project.name !== 'desktop', 'the same at every size')
 })
 
 function hit(
@@ -44,7 +44,34 @@ test('a section that matches only in its body text gets its own row', () => {
     { url: '/p#alpha', snippet: 'alpha theme' },
     { url: '/p#beta', snippet: 'beta theme' },
   ])
-  expect(joined(results[2].title)?.trim()).toBeTruthy()
+})
+
+// A heading an anchor cannot spell: its id drops the dots.
+const DOTTED = {
+  page: '/docs/develop/screenshots/',
+  id: 'render-a-layoutopmdx',
+}
+
+test('a section that matches only in its body text is titled with its heading', async ({
+  page,
+}) => {
+  await page.goto(DOTTED.page)
+  const heading = (await page.locator(`[id="${DOTTED.id}"]`).innerText()).trim()
+
+  const dialog = page.getByRole('dialog')
+  // The shortcut only works once the page has hydrated.
+  await expect(async () => {
+    await page.keyboard.press('Control+k')
+    await expect(dialog).toBeVisible({ timeout: 1000 })
+  }).toPass()
+  // A word of the section's text that is not in its heading.
+  expect(heading).not.toMatch(/split/i)
+  await dialog.getByRole('combobox').fill('splits')
+  const row = dialog
+    .getByRole('option')
+    .filter({ hasText: 'The tool splits off the YAML frontmatter' })
+  await expect(row).toHaveCount(1)
+  await expect(row.getByText(heading, { exact: true })).toBeVisible()
 })
 
 test('two body text matches in one section give one row', () => {

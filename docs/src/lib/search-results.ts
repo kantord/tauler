@@ -1,3 +1,4 @@
+import type { SortedResult } from 'fumadocs-core/search'
 import type { SearchResultItem } from 'fumadocs-core/search/client'
 
 type Hit = Extract<SearchResultItem, { hastContent: unknown }>
@@ -61,11 +62,24 @@ function snippet(text: string, query: string): Segment[] {
   return [{ text: cut, match: false }, ...all.slice(first)]
 }
 
-/** A section's heading, guessed from its id: a hit in a section's text does
- * not carry the heading's own text. */
-function headingFromUrl(url: string): string {
-  const words = url.slice(url.indexOf('#') + 1).replaceAll('-', ' ')
-  return words.charAt(0).toUpperCase() + words.slice(1)
+/**
+ * `hits` with its heading added before the first hit of every section that
+ * matched only in its text: such a hit does not carry the heading's words.
+ * `headings` holds every heading of the index.
+ */
+export function withHeadings(
+  hits: SortedResult[],
+  headings: SortedResult[],
+): SortedResult[] {
+  const missing = new Map(
+    headings.filter((h) => h.type === 'heading').map((h) => [h.url, h]),
+  )
+  for (const hit of hits) if (hit.type === 'heading') missing.delete(hit.url)
+  return hits.flatMap((hit) => {
+    const heading = missing.get(hit.url)
+    missing.delete(hit.url)
+    return heading ? [heading, hit] : [hit]
+  })
 }
 
 /**
@@ -98,7 +112,8 @@ export function summarise(items: SearchResultItem[], query: string): Result[] {
     if (!row) {
       row = {
         ...hit,
-        title: segments(headingFromUrl(hit.url), query),
+        // From the section's heading hit.
+        title: [],
         path: [...page.crumbs, page.title].join(' / '),
       }
       rows.set(hit.url, row)
