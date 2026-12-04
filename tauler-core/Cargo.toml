@@ -65,7 +65,7 @@ sha2 = "=0.11.3"
 
 [dev-dependencies]
 proptest = "=1.12.0"
-rstest = "=0.29.0"
+rstest = "=0.29.1"
 
 [features]
 default = []
