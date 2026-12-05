@@ -11,7 +11,7 @@ homepage = "https://kantord.github.io/tauler/"
 # Managed by Renovate (renovate.json): it moves with the toolchain pinned in
 # .github/workflows and tauler-e2e/Dockerfile.
 # renovate: datasource=rust-version depName=rust
-rust-version = "1.100.0"
+rust-version = "1.100.1"
 
 [package]
 name = "tauler"
