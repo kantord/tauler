@@ -9,7 +9,9 @@
  * with everything else, on the compositor, so it cannot lag behind the
  * content. Only when the visible part of the page comes within a quarter of
  * OVERSCAN of the canvas's edge (checked once a frame while scrolling) is the
- * canvas moved and drawn again, around the window. (A canvas fixed to the
+ * canvas moved and drawn again, around the window. Where the host is shorter
+ * than the page (the docs' phone band), nothing is drawn while the window is
+ * below its bottom. (A canvas fixed to the
  * window and redrawn on scroll would be drawn from the main thread's scroll
  * position, a frame or more behind the compositor's on a fast scroll, so the
  * pattern would slide against the content.)
@@ -190,6 +192,8 @@ export function mountPageWallpaper(host: HTMLElement): PageWallpaper {
     }
   }
   function onLost(event: Event) {
+    // destroy() loses the context on its way out: that is not a failure
+    if (destroyed) return
     event.preventDefault()
     resizes.unobserve(canvas)
     stopRoom()
@@ -301,6 +305,10 @@ export function mountPageWallpaper(host: HTMLElement): PageWallpaper {
     const pad = overscan()
     const pageTop = -host.getBoundingClientRect().top
     const view = [pageTop, pageTop + innerHeight]
+    // The host clips: below its bottom (the phone's band) nothing of the
+    // wallpaper shows, so scrolling there draws nothing. Back above it, the
+    // check below places and draws the canvas again.
+    if (view[0] >= host.getBoundingClientRect().height) return
     const height = innerHeight + 2 * pad
     const margin = pad / 4
     const dpr = devicePixelRatio || 1

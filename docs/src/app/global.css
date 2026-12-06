@@ -277,19 +277,6 @@
   [role='dialog'] {
     box-shadow: none;
   }
-  /* Fumadocs' search dialog sets matches and result titles in fd-primary,
-     which is orange: a fill, not text. They take orange-ink.
-     This override exists because Fumadocs uses one slot, fd-primary, for
-     both fill and text. Recheck it whenever Fumadocs is upgraded: the
-     selectors match its class strings (`text-fd-primary`,
-     `first:text-fd-primary`) and its `fd-search` highlight name. */
-  [role='dialog'] .text-fd-primary,
-  [role='dialog'] [class*='first:text-fd-primary'] > :first-child {
-    color: var(--orange-ink);
-  }
-  [role='dialog'] ::highlight(fd-search) {
-    color: var(--orange-ink);
-  }
 }
 
 /* The design's own rules sit in `components`: below utilities, so a class
@@ -299,17 +286,11 @@
   /* ── Type ──────────────────────────────────────────────────────────────── */
 
   .tu .h {
-    font-family: var(--font-tu-display);
-    font-weight: 900;
-    font-stretch: 125%;
-    text-transform: uppercase;
+    @apply text-display;
     line-height: 0.9;
-    letter-spacing: -0.01em;
   }
   .tu kbd {
-    font-family: var(--font-tu-mono);
-    font-size: var(--text-xs);
-    font-weight: 600;
+    @apply text-code;
     display: inline-block;
     padding: 4px 8px;
     border: var(--border-width-heavy) solid var(--rule);
@@ -398,9 +379,7 @@
         bottom/4px 4px repeat-x,
       var(--raised);
     color: var(--ink-muted);
-    font-family: var(--font-tu-mono);
-    font-size: var(--text-xs);
-    font-weight: 500;
+    @apply text-code;
     text-align: center;
   }
 
@@ -512,6 +491,7 @@
   /* ── Article ───────────────────────────────────────────────────────────── */
 
   .tu .art {
+    @apply text-body;
     padding: 28px 16px 32px;
     max-width: 780px;
   }
@@ -597,7 +577,7 @@
       position: absolute;
       left: 0;
       right: 0;
-      top: 100%;
+      top: calc(100% + var(--border-width-heavy));
       height: 4px;
       background: repeating-conic-gradient(var(--ink) 0 25%, transparent 0 50%)
         0 0/4px 4px;
@@ -605,7 +585,6 @@
     }
   }
   .tu .art p {
-    font-size: var(--text-base);
     line-height: 1.65;
     margin: 0 0 16px;
   }
@@ -619,7 +598,6 @@
   .tu .art ol {
     margin: 0 0 16px;
     padding-left: 20px;
-    font-size: var(--text-base);
     line-height: 1.65;
   }
   .tu .art ul {

@@ -7,6 +7,7 @@ import {
   type TestInfo,
 } from '@playwright/test'
 import AxeBuilder from '@axe-core/playwright'
+import { hydrated } from './hydrated'
 import {
   oklchToRgb,
   rgbToOklab,
@@ -63,6 +64,7 @@ for (const route of ROUTES) {
 
 /** The contents nav: docked from 768px, in the menu drawer below it. */
 async function contentsNav(page: Page) {
+  await hydrated(page)
   const menu = page.getByRole('button', { name: 'Open menu' })
   if (await menu.isVisible()) await menu.click()
   return page.getByRole('navigation', { name: 'Docs' })
@@ -81,6 +83,7 @@ test('the contents tile links every page', async ({ page }) => {
 
 test('the theme control switches between light and dark', async ({ page }) => {
   await page.goto('/docs/layout-file/')
+  await hydrated(page)
   const html = page.locator('html')
   const menu = page.getByRole('button', { name: 'Open menu' })
   if (await menu.isVisible()) {
@@ -95,11 +98,9 @@ test('the theme control switches between light and dark', async ({ page }) => {
   const toggle = page.getByRole('button', {
     name: /switch to (light|dark) mode/i,
   })
-  await expect(async () => {
-    const before = await html.getAttribute('class')
-    await toggle.click()
-    expect(await html.getAttribute('class')).not.toBe(before)
-  }).toPass()
+  const before = await html.getAttribute('class')
+  await toggle.click()
+  await expect(html).not.toHaveAttribute('class', before ?? '')
   // Its name follows the mode: it now offers the mode it just left.
   const dark = (await html.getAttribute('class'))?.includes('dark')
   await expect(toggle).toHaveAccessibleName(
@@ -124,13 +125,12 @@ test('search finds a page', async ({ page }) => {
   await page.goto('/docs/layout-file/')
   const dialog = page.getByRole('dialog')
   // The button is server-rendered; it only opens the dialog once hydrated.
-  await expect(async () => {
-    await page
-      .getByRole('button', { name: /search/i })
-      .first()
-      .click()
-    await expect(dialog).toBeVisible({ timeout: 1000 })
-  }).toPass()
+  await hydrated(page)
+  await page
+    .getByRole('button', { name: /search/i })
+    .first()
+    .click()
+  await expect(dialog).toBeVisible()
   await dialog.locator('input').fill('subprocess')
   await expect(dialog.getByText('Handling dynamic data').first()).toBeVisible()
 })
@@ -183,6 +183,37 @@ test('the header and the side tiles stay in view while the article scrolls', asy
   await expect(
     page.getByRole('complementary', { name: 'Contents' }),
   ).toBeInViewport()
+})
+
+// Once content scrolls beneath the header, a 4px hatch hangs under its rule.
+// It starts at the rule's lower edge: from the header's padding box, where an
+// absolutely placed child is measured, that is its height plus the border.
+test("the header's hatch strip starts below its rule, not over it", async ({
+  page,
+}) => {
+  test.skip(
+    (page.viewportSize()?.width ?? 0) < 768,
+    'the hatch is only drawn from 768px',
+  )
+  await page.goto('/docs/data/streams/')
+  await page.evaluate(() => window.scrollTo(0, 600))
+  await expect(page.locator('html')).toHaveAttribute('data-scrolled', '')
+  const { top, expected, border } = await page
+    .locator('header.tu-header')
+    .evaluate((header) => {
+      const style = getComputedStyle(header)
+      const border = parseFloat(style.borderBottomWidth)
+      return {
+        border,
+        top: parseFloat(getComputedStyle(header, '::after').top),
+        // the border box's height, less the border above the padding box
+        expected:
+          header.getBoundingClientRect().height -
+          parseFloat(style.borderTopWidth),
+      }
+    })
+  expect(border).toBeGreaterThan(0)
+  expect(top).toBeCloseTo(expected, 1)
 })
 
 test('the home page is the logo on the background, and nothing else', async ({

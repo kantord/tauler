@@ -126,26 +126,23 @@ B1 and B2 first, then the doc errors (D1–D5), then decisions 1–6.
 - **Done:** B1, B2, a second B1 case (the terminal's copy button), D1–D5, decisions 1–6.
 - **Verified:** build, `format:check`, `lint`, `check` and `validate:html` pass. A computed-style
   contrast pass over home, `/docs/layout-file/` and `/docs/elements/` finds no text under 4.5:1 in
-  either theme. The search highlight now measures `orange-ink`; the dialog shadow measures `none`;
-  `/get-started/` (draft, via `next dev`) shows the code ground and a `code-orange` prompt.
+  either theme. The search highlight then measured `orange-ink` (that override is gone since: the dialog's
+  own markup never matched it); the dialog shadow measures `none`.
 - **Not verified:** `tests/console.spec.ts` could not run here (Playwright's headless shell,
   chromium 1254, is not installed). Run it where it is.
-- **Left as is:** the 88px numerals in `principles/page.draft.tsx` (decorative display, no scale
-  step); the `8vw` mobile h1 floor; `leading-[1.6]` arbitrary line heights; the focus-ring gap
+- **Left as is:** the `8vw` mobile h1 floor; `leading-[1.6]` arbitrary line heights; the focus-ring gap
   (finding "Focus") is not addressed; B4 (`alert.tsx` arbitrary background, `page.tsx` `--hero`
   utilities) and B7's `backdrop-blur-[2px]` are not addressed.
 - **`cn` merger:** `src/lib/utils.ts` now registers the type-scale and `border-heavy/thin`
-  utilities. Without it `tailwind-merge` drops `text-label` next to `text-foreground` and
-  `border-heavy` next to `border-input`.
+  utilities, and a text style replaces an earlier size or font weight. Without it `tailwind-merge`
+  drops `text-label` next to `text-foreground` and `border-heavy` next to `border-input`.
 
 ## Follow-up decisions (2026-11-11)
 
-- `text-xs` stays Tailwind's 12px: Fumadocs' search dialog uses it, and 11px there was too small.
+- `text-xs` stays Tailwind's 12px: Fumadocs' own components read it.
   Our 11px step is `text-caption`.
-- The `fd-primary` text override carries a comment to recheck it on Fumadocs upgrades; the typed-query
-  highlight measures `orange-ink` in light.
 - Lit-tile frame exemption keeps its reason in `DESIGN.md`; alert border stays thin (1px, as before).
 - Heavy for top-level tiles, header/footer rules and controls; thin for anything nested.
-- `--width-page` (1320px) as `max-w-page`; the 88px numerals are a documented draft-page exception.
+- `--width-page` (1320px) as `max-w-page`.
 - `tests/console.spec.ts`: 19 of 20 pass. `/docs/component-reference/` 404s on `/tauler/tauler_web.js`
   because the wasm assets are not built here; the baseline 404s on its runtime files too.

@@ -11,15 +11,19 @@ import { createCn } from 'cn/config'
 export const cn = createCn({
   extend: {
     classGroups: {
-      'font-size': [
-        {
-          text: ['caption', 'display', 'heading', 'body', 'label', 'code'],
-        },
-      ],
+      'font-size': [{ text: ['caption'] }],
+      // The text styles bundle a size and a weight (and more).
+      'text-style': [{ text: ['display', 'heading', 'body', 'label', 'code'] }],
       'border-w': [{ border: ['heavy', 'thin'] }],
       'border-w-t': [{ 'border-t': ['heavy', 'thin'] }],
       'border-w-b': [{ 'border-b': ['heavy', 'thin'] }],
       'border-w-l': [{ 'border-l': ['heavy', 'thin'] }],
+    },
+    // A text style added after a size or `font-semibold` replaces it, and a
+    // size after a text style replaces that, as when they were all sizes.
+    conflictingClassGroups: {
+      'text-style': ['font-size', 'font-weight', 'leading'],
+      'font-size': ['text-style'],
     },
   },
 })

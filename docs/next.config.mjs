@@ -1,5 +1,6 @@
 import { fileURLToPath } from 'node:url'
 import { createMDX } from 'fumadocs-mdx/next'
+import { wallpaperScriptVersion } from './scripts/wallpaper-bundle.mjs'
 
 const withMDX = createMDX()
 
@@ -19,6 +20,8 @@ const config = {
   // resolving to `…/index.html` on a static host.
   trailingSlash: true,
   reactStrictMode: true,
+  // The wallpaper script's URL carries this (wallpaper/script-url.ts).
+  env: { NEXT_PUBLIC_WALLPAPER_VERSION: await wallpaperScriptVersion() },
   images: { unoptimized: true },
   // src/app/wallpaper.js/route.ts runs it, native binary and all.
   serverExternalPackages: ['esbuild'],

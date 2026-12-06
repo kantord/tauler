@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
+import { hydrated } from './hydrated'
 
 // How the docs chrome (header, contents, article, "on this page") lays out
 // below and above the 768px breakpoint. Below it the contents live in a
@@ -57,10 +58,9 @@ const screenWidth = async (page: Page) =>
 async function openSearch(page: Page) {
   const dialog = page.getByRole('dialog')
   // The shortcut only works once the page has hydrated.
-  await expect(async () => {
-    await page.keyboard.press('Control+k')
-    await expect(dialog).toBeVisible({ timeout: 1000 })
-  }).toPass()
+  await hydrated(page)
+  await page.keyboard.press('Control+k')
+  await expect(dialog).toBeVisible()
   return dialog
 }
 
@@ -77,7 +77,7 @@ test.describe('390px', () => {
   test.beforeEach(async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 })
     await page.goto(PAGE)
-    await page.waitForTimeout(150)
+    await hydrated(page)
   })
 
   test('the contents are not stacked above the article', async ({ page }) => {
@@ -164,6 +164,36 @@ test.describe('390px', () => {
     await expect(options.locator('mark').first()).toHaveText(/theme/i)
   })
 
+  // The snippet is the row's last block: up to two lines of its own line
+  // height, so a clamp of three would show a taller block.
+  test('a search result snippet shows up to two lines', async ({ page }) => {
+    await page.getByRole('button', { name: /search/i }).click()
+    await page.getByRole('dialog').getByRole('combobox').fill('theme')
+    const options = page.getByRole('dialog').getByRole('option')
+    await expect(options.first()).toBeVisible()
+    const snippets = await options.evaluateAll((rows) =>
+      rows.flatMap((row) => {
+        const blocks = [...row.querySelectorAll('div')]
+        const block = blocks.length >= 3 ? blocks.at(-1)! : null
+        if (!block) return []
+        const style = getComputedStyle(block)
+        const lineHeight =
+          parseFloat(style.lineHeight) || parseFloat(style.fontSize) * 1.2
+        return [
+          {
+            lines: block.getBoundingClientRect().height / lineHeight,
+            // more text than fits: the clamp is what stops it
+            clipped: block.scrollHeight > block.clientHeight + 1,
+          },
+        ]
+      }),
+    )
+    expect(snippets.length).toBeGreaterThan(0)
+    for (const { lines } of snippets) expect(lines).toBeLessThanOrEqual(2.05)
+    // so the test would see a third line if the clamp allowed it
+    expect(snippets.some((s) => s.lines > 1.95 && s.clipped)).toBe(true)
+  })
+
   test('the page title scales with the screen', async ({ page }) => {
     // 8vw: a long word in the title fits a phone's column.
     await expect(page.locator('article h1')).toHaveCSS('font-size', '31.2px')
@@ -232,6 +262,51 @@ test.describe('390px', () => {
     )
   })
 
+  const drawerKeyboard = (page: Page) => {
+    const menu = page.getByRole('banner').getByRole('button', {
+      name: 'Open menu',
+    })
+    const drawer = page.getByRole('dialog')
+    return {
+      menu,
+      drawer,
+      focusInDrawer: () =>
+        drawer.evaluate((el) => el.contains(document.activeElement)),
+    }
+  }
+
+  test('opening the drawer moves focus into it, and Escape returns it to the menu button', async ({
+    page,
+  }) => {
+    const { menu, drawer, focusInDrawer } = drawerKeyboard(page)
+    await menu.click()
+    await expect(drawer).toBeVisible()
+    await expect.poll(focusInDrawer).toBe(true)
+
+    await page.keyboard.press('Escape')
+    await expect(drawer).toBeHidden()
+    await expect(menu).toBeFocused()
+  })
+
+  test('Tab and Shift+Tab never leave the open drawer', async ({ page }) => {
+    const { menu, drawer, focusInDrawer } = drawerKeyboard(page)
+    await menu.click()
+    await expect(drawer).toBeVisible()
+    await expect.poll(focusInDrawer).toBe(true)
+
+    // more presses than the drawer has focusable elements, each way round
+    for (const key of ['Tab', 'Shift+Tab'])
+      for (let i = 0; i < 40; i++) {
+        await page.keyboard.press(key)
+        // Base UI parks focus on a guard span outside the dialog at either end
+        // of the tab order and moves it back on the next animation frame, so
+        // wait for focus to settle inside; a drawer that leaks stays outside.
+        await expect
+          .poll(focusInDrawer, { message: `${key} #${i + 1}` })
+          .toBe(true)
+      }
+  })
+
   test('the drawer has a contents title, site links and both themes', async ({
     page,
   }) => {
@@ -269,6 +344,7 @@ test.describe('390px', () => {
     page,
   }) => {
     await page.goto(THEMES)
+    await hydrated(page)
     const start = (await headingBar(page).boundingBox())!.y
     await wheelDown(page, 10, async () => (await scrollY(page)) > start + 100)
 
@@ -280,6 +356,7 @@ test.describe('390px', () => {
     page,
   }) => {
     await page.goto(THEMES)
+    await hydrated(page)
     // One jump, so this does not depend on how the bar notices small steps.
     await page.locator(`[id="${LATER.id}"]`).evaluate((el) => {
       el.scrollIntoView()
@@ -293,6 +370,7 @@ test.describe('390px', () => {
     page,
   }) => {
     await page.goto(THEMES)
+    await hydrated(page)
     const bar = headingBar(page)
     await bar.click()
     await expect(headingRows(page).first()).toBeVisible()
@@ -311,6 +389,7 @@ test.describe('390px', () => {
     page,
   }) => {
     await page.goto(THEMES)
+    await hydrated(page)
     const bar = headingBar(page)
     await bar.focus()
     await page.keyboard.press('Enter')
@@ -328,6 +407,7 @@ test.describe('390px', () => {
     page,
   }) => {
     await page.goto(THEMES)
+    await hydrated(page)
     const bar = headingBar(page)
     await bar.focus()
     await page.keyboard.press('Enter')
@@ -347,6 +427,7 @@ test.describe('390px', () => {
     page,
   }) => {
     await page.goto(THEMES)
+    await hydrated(page)
     const bar = headingBar(page)
     await bar.click()
     await headingRows(page).filter({ hasText: LATER.text }).click()
@@ -384,6 +465,7 @@ test.describe('390px', () => {
 
   test('browser Back closes the drawer', async ({ page }) => {
     await page.goto(THEMES)
+    await hydrated(page)
     // Survives only if the page is never loaded afresh.
     await page.evaluate(() => {
       document.body.dataset.sameDocument = 'yes'
@@ -412,7 +494,7 @@ test('a heading bar scrolled past at a wide size is stuck after narrowing the wi
 }) => {
   await page.setViewportSize({ width: 1024, height: 768 })
   await page.goto(THEMES)
-  await page.waitForTimeout(150)
+  await hydrated(page)
   await wheelDown(page, 100, async () => (await scrollY(page)) >= 1500)
 
   await page.setViewportSize({ width: 700, height: 844 })
@@ -432,7 +514,7 @@ test('widening the window past the breakpoint closes the open drawer', async ({
 }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto(PAGE)
-  await page.waitForTimeout(150)
+  await hydrated(page)
   await page.getByRole('button', { name: 'Open menu' }).click()
   await expect(page.getByRole('dialog')).toBeVisible()
 
@@ -454,7 +536,7 @@ test("at 320px the drawer's theme buttons are on the screen", async ({
 }) => {
   await page.setViewportSize({ width: 320, height: 640 })
   await page.goto(PAGE)
-  await page.waitForTimeout(150)
+  await hydrated(page)
   await page.getByRole('button', { name: 'Open menu' }).click()
   const drawer = page.getByRole('dialog')
   await expect(drawer).toBeVisible()
@@ -479,6 +561,7 @@ for (const width of [700, 767]) {
   }) => {
     await page.setViewportSize({ width, height: 844 })
     await page.goto(PAGE)
+    await hydrated(page)
     const main = page.getByRole('main')
     const frame = await main.evaluate((el) => {
       const s = getComputedStyle(el)
@@ -503,7 +586,7 @@ test.describe('700px', () => {
   test.beforeEach(async ({ page }) => {
     await page.setViewportSize({ width: 700, height: 844 })
     await page.goto(THEMES)
-    await page.waitForTimeout(150)
+    await hydrated(page)
   })
 
   test('the article has 16px side padding', async ({ page }) => {
@@ -540,6 +623,7 @@ test.describe('844x390', () => {
   test("the docked contents show the current page's link", async ({ page }) => {
     // One of the last pages in the contents.
     await page.goto('/docs/develop/taulerbox/')
+    await hydrated(page)
     const list = page
       .getByRole('complementary', { name: 'Contents' })
       .getByRole('navigation', { name: 'Docs' })
@@ -558,6 +642,7 @@ test.describe('844x390', () => {
 
   test('the search dialog fits on the screen', async ({ page }) => {
     await page.goto(THEMES)
+    await hydrated(page)
     const dialog = await openSearch(page)
     await dialog.getByRole('combobox').fill('theme')
     await expect(dialog.getByRole('option').first()).toBeVisible()
@@ -575,6 +660,7 @@ test.describe('844x390', () => {
     page,
   }) => {
     await page.goto(THEMES)
+    await hydrated(page)
     const dialog = await openSearch(page)
     await dialog.getByRole('combobox').fill('theme')
     const options = dialog.getByRole('option')
@@ -601,7 +687,7 @@ test.describe('768px', () => {
   test.beforeEach(async ({ page }) => {
     await page.setViewportSize({ width: 768, height: 1024 })
     await page.goto(PAGE)
-    await page.waitForTimeout(150)
+    await hydrated(page)
   })
 
   test('the contents are docked beside the article', async ({ page }) => {
@@ -669,6 +755,7 @@ test.describe('768px', () => {
     page,
   }) => {
     await page.goto(THEMES)
+    await hydrated(page)
     const docked = page.getByRole('complementary', { name: 'On this page' })
     const marked = page.locator('a[aria-current="location"]:visible')
     await expect(marked).toHaveCount(1)

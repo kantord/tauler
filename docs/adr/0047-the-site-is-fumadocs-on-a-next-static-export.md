@@ -180,8 +180,10 @@ The callout's title reuses the code panels' title bar (`.sbar`), lit orange. A
 code panel inside a callout now keeps its own grey bar: the old `.sub.note .sbar`
 rule lit every bar in the callout, the nested panel's too.
 
-The docs chrome (sidebar, table of contents, search dialog) and the tiles' title
-bars stay hand-built CSS: they are window chrome, not controls.
+The docs chrome (sidebar, table of contents) and the tiles' title bars stay
+hand-built CSS: they are window chrome, not controls. The search dialog is
+Fumadocs' dialog parts, restyled with utilities and its result rows drawn by
+`search.tsx`.
 
 ## Amendment: narrow screens
 

@@ -167,7 +167,7 @@ export function HeadingBar() {
             stuck
               ? cn(
                   FOCUS,
-                  'flex h-10 w-full cursor-pointer items-center gap-2 px-4 font-mono text-xs font-medium text-ink',
+                  'flex h-10 w-full cursor-pointer items-center gap-2 px-4 text-code text-ink',
                 )
               : buttonVariants({ variant: 'keycap' }),
           )}

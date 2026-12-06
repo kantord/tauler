@@ -19,7 +19,7 @@ const variants = cva(
         // A keycap: 4px corners, heavy border, card fill. The "on this page"
         // heading bar below 768px.
         keycap:
-          'rounded-key border-input bg-card font-medium tracking-normal text-foreground normal-case hover:text-orange-ink',
+          'rounded-key border-input bg-card text-code text-foreground normal-case hover:text-orange-ink',
         // A site link in the header: the current one has an orange edge under
         // it and bold ink, no fill.
         tab: 'border-0 border-b border-transparent bg-transparent px-1 font-medium text-foreground hover:text-orange-ink aria-[current=page]:border-primary aria-[current=page]:font-bold aria-[current=page]:text-foreground',
@@ -33,7 +33,7 @@ const variants = cva(
         segment: 'h-8 w-11 p-0',
         tab: 'min-h-10 px-1',
         // A square key.
-        icon: 'size-10 font-mono text-base font-bold tracking-normal',
+        icon: 'size-10 text-code',
       },
     },
     defaultVariants: {
