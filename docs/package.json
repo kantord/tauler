@@ -58,7 +58,7 @@
     "apca-w3": "0.1.9",
     "culori": "4.0.2",
     "esbuild": "0.28.2",
-    "html-validate": "11.23.0",
+    "html-validate": "11.25.0",
     "oxfmt": "0.80.0",
     "oxlint": "1.95.0",
     "shiki": "4.6.0",
