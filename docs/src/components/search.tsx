@@ -105,7 +105,7 @@ function ResultRow({
           <Marked segments={result.title} />
         </div>
         {result.path && (
-          <div className="mt-0.5 text-label text-ink-muted">{result.path}</div>
+          <div className="mt-1 text-label text-ink-muted">{result.path}</div>
         )}
         {result.snippet && (
           <div className="mt-1 line-clamp-2 text-sm text-ink-muted">

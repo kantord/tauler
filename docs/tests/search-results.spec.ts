@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test'
 import type { SearchResultItem } from 'fumadocs-core/search/client'
+import { hydrated } from './hydrated'
 import { summarise, type Result } from '../src/lib/search-results'
 
 // How raw search hits become the search dialog's rows. Nothing here depends
@@ -60,10 +61,9 @@ test('a section that matches only in its body text is titled with its heading', 
 
   const dialog = page.getByRole('dialog')
   // The shortcut only works once the page has hydrated.
-  await expect(async () => {
-    await page.keyboard.press('Control+k')
-    await expect(dialog).toBeVisible({ timeout: 1000 })
-  }).toPass()
+  await hydrated(page)
+  await page.keyboard.press('Control+k')
+  await expect(dialog).toBeVisible()
   // A word of the section's text that is not in its heading.
   expect(heading).not.toMatch(/split/i)
   await dialog.getByRole('combobox').fill('splits')
@@ -105,4 +105,49 @@ test('body text listed before its heading shares the heading row', () => {
     { url: '/p#alpha', snippet: 'alpha theme' },
   ])
   expect(joined(results[1].title)).toBe('Alpha')
+})
+
+type HastNode = Extract<
+  SearchResultItem,
+  { hastContent: unknown }
+>['hastContent']['children'][number]
+
+type HastChild = Extract<HastNode, { type: 'element' | 'text' }>
+
+const el = (tagName: string, ...children: HastChild[]): HastChild => ({
+  type: 'element',
+  tagName,
+  properties: {},
+  children,
+})
+const txt = (value: string): HastChild => ({ type: 'text', value })
+
+// A table's rows are separate hits, but a snippet is read from the first
+// cell it shows: the column headers are not part of the match.
+test("a snippet from a table starts with a cell's text, not the column headers", () => {
+  const table = el(
+    'table',
+    el('thead', el('tr', el('th', txt('Setting')), el('th', txt('Meaning')))),
+    el(
+      'tbody',
+      el('tr', el('td', txt('gutter')), el('td', txt('space between tiles'))),
+    ),
+  )
+  const results = summarise(
+    [
+      hit('page', '/p', 'Page'),
+      {
+        id: 'text /p#t table',
+        type: 'text',
+        url: '/p#t',
+        content: 'Setting Meaning gutter space between tiles',
+        hastContent: { type: 'root', children: [table] },
+      },
+    ],
+    'tiles',
+  )
+  const text = joined(results.find((r) => r.url === '/p#t')?.snippet) ?? ''
+  expect(text).not.toMatch(/Setting|Meaning/)
+  expect(text.startsWith('gutter')).toBe(true)
+  expect(text).toContain('space between tiles')
 })

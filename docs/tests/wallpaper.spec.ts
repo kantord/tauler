@@ -1,3 +1,4 @@
+import { createHash, getHashes } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import {
   test,
@@ -11,7 +12,7 @@ import {
   ROOM_HUE_SUB,
   wallpaperGrid,
 } from '../src/components/site/wallpaper/wallpaper-grid'
-import { WALLPAPER_SCRIPT } from '../src/components/site/wallpaper/script-url'
+import { hydrated } from './hydrated'
 import {
   THRESHOLDS,
   oklchToRgb,
@@ -630,16 +631,30 @@ for (const [theme, colours] of Object.entries(THEME_COLOURS)) {
   })
 }
 
-// A page load draws the wallpaper by its own script (WALLPAPER_SCRIPT), ahead
+// A page load draws the wallpaper by its own script (WALLPAPER_PATH), ahead
 // of the app's JavaScript, and React takes it over once it is there.
 
 const APP_SCRIPTS = '**/_next/static/**/*.js'
+
+/** The script's path; its URL may carry a version query. */
+const WALLPAPER_PATH = '/wallpaper.js'
+/** Any URL of the script, with or without a query. */
+const WALLPAPER_URL = /\/wallpaper\.js(\?|$)/
+
+/** The URL the page's script tag asks for. */
+const scriptUrl = (page: Page) =>
+  page.evaluate(
+    () =>
+      document.querySelector<HTMLScriptElement>(
+        'script[type="module"][src*="wallpaper.js"]',
+      )!.src,
+  )
 
 /** data-drawn once a slice with a height has been drawn. */
 const DRAWN = /^\d+ [1-9]\d*$/
 
 /** Holds back the requests for `url` until the returned function is called. */
-async function hold(page: Page, url: string) {
+async function hold(page: Page, url: string | RegExp) {
   let release!: () => void
   const released = new Promise<void>((resolve) => (release = resolve))
   await page.route(url, async (route) => {
@@ -649,31 +664,22 @@ async function hold(page: Page, url: string) {
   return release
 }
 
-/** Opens and closes the search dialog: only a hydrated page can. */
-async function hydrated(page: Page) {
-  const dialog = page.getByRole('dialog')
-  await expect(async () => {
-    await page
-      .getByRole('button', { name: /search/i })
-      .first()
-      .click()
-    await expect(dialog).toBeVisible({ timeout: 1000 })
-  }).toPass()
-  await page.keyboard.press('Escape')
-  await expect(dialog).toBeHidden()
-}
-
 /**
  * Waits, on a hydrated page, until React has the wallpaper: it asks for it by
  * import()ing the script, and its import() resolves before this later one.
  * Then two frames, for a wallpaper still waiting to start.
  */
 async function takenOver(page: Page) {
-  await page.evaluate(async (url) => {
-    await import(url)
-    for (let frame = 0; frame < 2; frame++)
-      await new Promise((done) => requestAnimationFrame(() => setTimeout(done)))
-  }, WALLPAPER_SCRIPT)
+  await page.evaluate(
+    async (url) => {
+      await import(url)
+      for (let frame = 0; frame < 2; frame++)
+        await new Promise((done) =>
+          requestAnimationFrame(() => setTimeout(done)),
+        )
+    },
+    await scriptUrl(page),
+  )
 }
 
 for (const path of ['/', '/docs/']) {
@@ -710,7 +716,7 @@ test('React takes over the wallpaper drawn before it', async ({
   })
   let requests = 0
   page.on('request', (request) => {
-    if (new URL(request.url()).pathname === WALLPAPER_SCRIPT) requests++
+    if (new URL(request.url()).pathname === WALLPAPER_PATH) requests++
   })
   const release = await hold(page, APP_SCRIPTS)
   await page.goto('/docs/', { waitUntil: 'domcontentloaded' })
@@ -733,7 +739,7 @@ test('navigating leaves one wallpaper, also before its script has arrived', asyn
   page,
 }, testInfo) => {
   test.skip(testInfo.project.name !== 'desktop', 'the header links are used')
-  const release = await hold(page, `**${WALLPAPER_SCRIPT}`)
+  const release = await hold(page, WALLPAPER_URL)
   // the script holds back DOMContentLoaded, so do not wait for it
   await page.goto('/docs/', { waitUntil: 'commit' })
   await hydrated(page)
@@ -764,4 +770,168 @@ test('navigating leaves one wallpaper, also before its script has arrived', asyn
   await follow('docs', /\/docs\/$/)
   await expect(host).not.toHaveAttribute('data-edge-to-edge')
   await oneWallpaper()
+})
+
+// The script is cached by its URL, so the URL changes with the script: it
+// carries a version made from the script's content. The tag and React's
+// import() ask for the same URL, so the browser still fetches it once.
+test("the wallpaper script's URL carries a version of its content", async ({
+  page,
+}, testInfo) => {
+  test.skip(testInfo.project.name !== 'desktop', 'no layout involved')
+  const requested: string[] = []
+  page.on('request', (request) => {
+    if (new URL(request.url()).pathname === WALLPAPER_PATH)
+      requested.push(request.url())
+  })
+  const response = page.waitForResponse((r) => WALLPAPER_URL.test(r.url()))
+  await page.goto('/docs/')
+  const body = await (await response).body()
+  await hydrated(page)
+  await takenOver(page)
+  await page.waitForLoadState('networkidle')
+
+  const url = new URL(await scriptUrl(page))
+  expect(url.pathname).toBe(WALLPAPER_PATH)
+  const version = url.searchParams.get('v') ?? ''
+  expect(version.length, `${url}`).toBeGreaterThanOrEqual(6)
+  // once, and by the URL the tag has: React asked for the same one
+  expect(requested).toEqual([url.href])
+
+  // the version comes from the content served at it: it begins some digest
+  // of it, in hex or base64url (no one algorithm or length is assumed)
+  const digests = getHashes().flatMap((algorithm) => {
+    try {
+      const hash = createHash(algorithm).update(body)
+      return [hash.copy().digest('hex'), hash.digest('base64url')]
+    } catch {
+      return [] // an XOF or other that needs options
+    }
+  })
+  expect(
+    digests.some((digest) => digest.startsWith(version)),
+    `${version} is not the start of any digest of the served script`,
+  ).toBe(true)
+})
+
+// The band on a phone: below 768px a docs page paints only the top ~270px.
+// Past it nothing of the wallpaper shows, so scrolling must not redraw it.
+test('on a phone, scrolling past the wallpaper band redraws nothing', async ({
+  playwright,
+}, testInfo) => {
+  test.skip(testInfo.project.name !== 'desktop', 'the window is set here')
+  await withWallpaper(
+    playwright,
+    testInfo,
+    { width: 390, height: 844, dpr: 2 },
+    '/docs/component-reference/',
+    async (page) => {
+      const host = page.locator('.tauler-wallpaper')
+      await expect(host).toHaveAttribute('data-drawn', DRAWN)
+      const frames = (n: number) =>
+        page.evaluate(async (n) => {
+          for (let i = 0; i < n; i++)
+            await new Promise((done) => requestAnimationFrame(() => done(0)))
+        }, n)
+      // past the band; whatever this one scroll redraws is not counted
+      await page.evaluate(() => window.scrollTo(0, 1200))
+      await frames(10)
+
+      await page.evaluate(() => {
+        const host = document.querySelector<HTMLElement>('.tauler-wallpaper')!
+        const w = window as unknown as { redraws: number }
+        w.redraws = 0
+        new MutationObserver(
+          (records) => (w.redraws += records.length),
+        ).observe(host, { attributes: true, attributeFilter: ['data-drawn'] })
+      })
+      for (let y = 1500; y <= 6000; y += 500) {
+        await page.evaluate((y) => window.scrollTo(0, y), y)
+        await frames(4)
+      }
+      await frames(10)
+      expect(
+        await page.evaluate(
+          () => (window as unknown as { redraws: number }).redraws,
+        ),
+        'redraws while scrolling below the band',
+      ).toBe(0)
+
+      // back at the top, the band is drawn: its canvas covers the page's
+      // first 270 css px and what was drawn covers them too
+      await page.evaluate(() => window.scrollTo(0, 0))
+      await frames(10)
+      const covered = await host.evaluate((element) => {
+        const canvas = element.querySelector('canvas')!
+        const rect = canvas.getBoundingClientRect()
+        const base = element.getBoundingClientRect().top
+        const [top, height] = (element.dataset.drawn ?? '0 0')
+          .split(' ')
+          .map(Number)
+        const dpr = devicePixelRatio
+        return {
+          canvasTop: rect.top - base,
+          canvasBottom: rect.bottom - base,
+          drawnTop: top / dpr,
+          drawnBottom: (top + height) / dpr,
+          blank: !new Uint32Array(
+            (
+              canvas.getContext('2d')?.getImageData(0, 0, canvas.width, 270) ??
+              new ImageData(1, 1)
+            ).data.buffer,
+          ).some((v) => v !== 0),
+        }
+      })
+      expect(covered.canvasTop).toBeLessThanOrEqual(0)
+      expect(covered.canvasBottom).toBeGreaterThanOrEqual(270)
+      expect(covered.drawnTop).toBeLessThanOrEqual(0)
+      expect(covered.drawnBottom).toBeGreaterThanOrEqual(270)
+    },
+  )
+})
+
+// destroy() ends a wallpaper; the context it loses on the way out must not be
+// taken for a failure, which would start the CPU fallback in the host.
+test('destroying a shader wallpaper leaves nothing in its host', async ({
+  playwright,
+}, testInfo) => {
+  test.skip(testInfo.project.name !== 'desktop', 'the window is set here')
+  await withWallpaper(
+    playwright,
+    testInfo,
+    { width: 1280, height: 800, softwareGl: true },
+    '/docs/',
+    async (page) => {
+      await expect(page.locator('.tauler-wallpaper')).toHaveAttribute(
+        'data-drawn',
+        DRAWN,
+      )
+      await hydrated(page)
+      await takenOver(page)
+      const result = await page.evaluate(
+        async (url) => {
+          const { adoptPageWallpaper } = await import(url)
+          // a host of its own, so React's wallpaper is left alone
+          const host = document.createElement('div')
+          host.style.cssText = 'position:absolute;inset:0'
+          document.body.append(host)
+          const wallpaper = adoptPageWallpaper(host)
+          for (let i = 0; i < 20 && !host.dataset.drawn; i++)
+            await new Promise((done) => requestAnimationFrame(() => done(0)))
+          const renderer = host.dataset.renderer
+          wallpaper.destroy()
+          // the context's loss is reported asynchronously
+          await new Promise((done) => setTimeout(done, 500))
+          return {
+            renderer,
+            canvases: host.querySelectorAll('canvas').length,
+            rendererAfter: host.dataset.renderer,
+          }
+        },
+        await scriptUrl(page),
+      )
+      expect(result.renderer).toBe('webgl2')
+      expect(result).toMatchObject({ canvases: 0 })
+    },
+  )
 })

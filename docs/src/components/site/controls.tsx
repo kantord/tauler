@@ -18,7 +18,7 @@ export function SearchButton() {
     >
       <Icon icon={Search} />
       <span className="sr-only">search</span>
-      <span className="hidden w-[150px] text-left tracking-normal text-ink-muted normal-case md:inline lg:w-[180px]">
+      <span className="hidden w-[150px] text-left text-code text-ink-muted normal-case md:inline lg:w-[180px]">
         layouts, units, data…
       </span>
     </Button>

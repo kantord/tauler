@@ -1,4 +1,5 @@
 import { test, expect, request as pwRequest } from '@playwright/test'
+import { hydrated } from './hydrated'
 
 // Generic, content-agnostic checks for a class of bug that scrollWidth-based
 // overflow checks structurally cannot catch: an element that clips its own
@@ -68,12 +69,9 @@ for (const route of routes) {
         const hasContents = route.startsWith('/docs/')
         if (hasContents) {
           // The button is server-rendered; it opens once hydrated.
-          await expect(async () => {
-            await menu.click({ timeout: 1000 })
-            await expect(page.getByRole('dialog')).toBeVisible({
-              timeout: 1000,
-            })
-          }).toPass()
+          await hydrated(page)
+          await menu.click()
+          await expect(page.getByRole('dialog')).toBeVisible()
         }
 
         const { offenders, contentsTexts } = await page.evaluate(() => {

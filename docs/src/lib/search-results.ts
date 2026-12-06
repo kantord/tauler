@@ -20,14 +20,20 @@ export type Result = Hit & {
 function textOf(node: Node): string {
   if (node.type === 'text') return node.value
   if (!('children' in node)) return ''
-  return node.children
-    .map((child, i) =>
-      // Table cells carry no space of their own.
-      i > 0 && child.type === 'element' && /^t[dh]$/.test(child.tagName)
-        ? ` ${textOf(child)}`
-        : textOf(child),
-    )
-    .join('')
+  return (
+    node.children
+      // A table's column headers are not part of what matched.
+      .filter(
+        (child) => !(child.type === 'element' && child.tagName === 'thead'),
+      )
+      .map((child, i) =>
+        // Table cells carry no space of their own.
+        i > 0 && child.type === 'element' && /^t[dh]$/.test(child.tagName)
+          ? ` ${textOf(child)}`
+          : textOf(child),
+      )
+      .join('')
+  )
 }
 
 /** `text` split where any word of `query` occurs, ignoring case. */

@@ -41,7 +41,7 @@ Wire it in Tailwind v4 with the shadcn convention: declare base and semantic val
 
 - Page and app ground is `bg-background`; cards and popovers `bg-card`; text `text-foreground`, secondary text `text-muted-foreground`.
 - Light `rule` equals `ink`, so frames and control borders read as black ink; dark `rule` is a mid grey.
-- `primary` (orange) marks whatever has focus or the one main action per view. Its text is always `primary-foreground` (near-black), never white. Orange as text or a link hover on light grounds is `orange-ink` (`text-orange-ink`), never `orange`. Fumadocs' search dialog sets its match highlight and result titles in `fd-primary` (orange); `global.css` overrides those to `orange-ink`, so `fd-primary` stays a fill. The override exists because Fumadocs uses one slot for both fill and text; recheck it when Fumadocs is upgraded. The orange link underline on article links is a decoration (the text is `ink`) and is also exempt; large display type (24px and up) may use `orange`.
+- `primary` (orange) marks whatever has focus or the one main action per view. Its text is always `primary-foreground` (near-black), never white. Orange as text or a link hover on light grounds is `orange-ink` (`text-orange-ink`), never `orange`. The orange link underline on article links is a decoration (the text is `ink`) and is also exempt; large display type (24px and up) may use `orange`.
 - Controls take a heavy `border-input` border; panels and separators a thin `border-border`.
 - Focus is the `ring` color as a solid ring, no glow. Hover and active states change border or ring, not hue.
 - Errors: `destructive`, with a word or icon as well as color.
@@ -59,13 +59,13 @@ Five custom utilities in `global.css` (`@utility`), each bundling family, size, 
 
 | Utility | Style | Use |
 | --- | --- | --- |
-| `text-display` | Archivo 900, width 125%, uppercase, 40 to 64px (`clamp`) | Page title |
+| `text-display` | Archivo 900, width 125%, uppercase, 40 to 64px (`clamp`); the page title is `8vw` below 640px | Page title |
 | `text-heading` | Archivo 900, width 125%, uppercase, 24px | Section headings |
 | `text-body` | DM Sans 400, 16px | Body text |
 | `text-label` | IBM Plex Mono 500, uppercase, 12px, 0.1em tracking | Header, footer, buttons, breadcrumb, title bars, group labels, table heads |
 | `text-code` | IBM Plex Mono 400, 14px | Code |
 
-`text-sm` (14px), `text-xl` (20px, page lead) and `text-caption` (11px, fine print that is not a label) stay as plain sizes. `text-xs` is deliberately not redefined: it stays Tailwind's 12px, because Fumadocs' search dialog uses it and 11px muted DM Sans is too small to read there.
+`text-sm` (14px), `text-xl` (20px, page lead) and `text-caption` (11px, fine print that is not a label) stay as plain sizes. `text-xs` is deliberately not redefined: it stays Tailwind's 12px, because Fumadocs' own components (the search dialog's close button) read it.
 
 ## Shape and spacing
 
@@ -73,7 +73,7 @@ Five custom utilities in `global.css` (`@utility`), each bundling family, size, 
 - `radius` is 0, so every shadcn `rounded-*` is square. The one exception is keycaps (`radius-key`, 4px).
 - Borders: heavy (2px) for top-level tiles, the header and footer rules, and controls; thin (1px) for anything nested inside a tile: sub-windows, callouts such as alerts, and separators. Heavy is Tailwind's default width here (`--default-border-width` in `global.css`), so a plain `border`, `border-t` or `border-b` is heavy, in shadcn components too. Thin is `border-thin` (and `border-t-thin` and the like). Both widths are variables, `--border-width-heavy` and `--border-width-thin`. No other widths, except the keycap's 3px foot.
 - The framed `.sub` panel is for code blocks and callouts only; navigation never uses it. The sidebar is flat: mono group labels with a hairline, 36px rows, and the current page in bold ink with a 2px orange left edge instead of an orange fill.
-- No shadows or gradients, and that includes third-party components: the search dialog's shadow is removed in `global.css`. Depth is rules and the 4px checker hatch (`line` on `page`, or `orange-deep` on `orange` when focused); the hatch is 4px everywhere. One exception: below 768px a gradient mask fades the wallpaper band and a `page`-coloured halo surrounds the title and lead, both only to keep text legible (see Narrow screens).
+- No shadows or gradients, and that includes third-party components: the search dialog's shadow is removed in `global.css`. Depth is rules and the 4px checker hatch (`line` on `page`, or `orange-deep` on `orange` when focused); the hatch is 4px everywhere. One exception: on docs pages below 768px a gradient mask fades the wallpaper band and a `page`-coloured halo surrounds the title and lead, both only to keep text legible (see Narrow screens).
 - Tiles: a `card` panel with a heavy `rule` frame and a hatched title bar holding a `text-label` title. The focused tile gets an orange frame and bar. **Exception:** the orange frame on the light page is 2.96:1, under the 3:1 border rule. The frame is not the only cue: the lit tile also has the orange title bar and its text, and the frame passes in dark, so it is exempt. Do not use `orange-ink` for it; that would turn a bright accent into a dull one.
 
 ## Logo
@@ -142,11 +142,11 @@ A bright brand colour is a fill. Text, link hovers and focus rings use its text-
 
 ## Narrow screens
 
-- Below 768px the header keeps the logo, a search icon button, a GitHub icon button and the menu button (right end), each a 40px square. From 768px it has the site links (the current one with an orange edge under it, never a fill), the search field (centred from 1024px), "Star on GitHub" and the theme button; once content scrolls beneath it a faint 4px checker hatch hangs under its rule.
+- On docs pages below 768px the header keeps the logo, a search icon button, a GitHub icon button and the menu button (right end). Each control is a 40px square, except the logo, which is 36px wide. The home page has no menu: it keeps its site links and theme button at every width. From 768px a docs page has the site links (the current one with an orange edge under it, never a fill), the search field, "Star on GitHub" and the theme button; the field is centred from 1024px between the links and the right-hand buttons, two groups of unequal width, so it is not centred on the page; once content scrolls beneath it a faint 4px checker hatch hangs under its rule.
 - The menu opens a drawer from the right: a "contents" title bar with a close button, "Star on GitHub" beside a two-way sun and moon switch (which wraps below it in a drawer too narrow for both), then the site links and the contents. The header stays visible beside it.
 - "On this page" is a heading bar under the page's lead: a left-aligned keycap button until it sticks, then a full-width strip with a progress ring and the heading being read. It sticks at `top: 57px`, because the header drops from a 2px to a 1px bottom rule while the bar is stuck (58px to 57px). The bar keeps one height in both states so sticking moves no content.
-- Below 768px the article is frameless with 16px side padding, and the header's side padding matches it. From 768px it is a tile beside the docked sidebar with 24px padding, and 32px from 1024px.
-- Below 768px the wallpaper is only a band about 270px tall behind the title, faded from the top right, and the title and lead carry a page-coloured halo. Both exist only for legibility over the wallpaper.
+- Below 768px the article is frameless with 16px side padding, and the header's side padding matches it: it has no frame, no title bar and no breadcrumb. From 768px it is a tile beside the docked sidebar with 24px padding, and 32px from 1024px.
+- On docs pages below 768px the wallpaper is only a band about 270px tall behind the title, faded from the top right, and the title and lead carry a page-coloured halo. Both exist only for legibility over the wallpaper. The home page keeps its full wallpaper.
 - From 768px the contents and "on this page" are two sticky tiles in one column (204 to 248px wide, `clamp(204px, 24vw, 248px)`): the contents take the height that is left, "on this page" at most half. From 1024px "on this page" is a right-hand tile of up to 300px. A contents title too long for its row ends in an ellipsis.
 - The "on this page" list, docked or dropdown, is a 2px `line` rail with link rows (32px docked, 40px dropdown); sub-headings are stepped in and muted; the heading being read is bold and its rail orange.
 - The search dialog is 600px wide and 80px from the top from 768px, and 12px from the edges on a phone. A result is a title, its path and up to two lines of text; a section found only by its text is titled with its heading. On a short screen the result list shrinks to fit.
