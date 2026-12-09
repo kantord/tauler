@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.13.1](https://github.com/kantord/tauler/compare/tauler-configgen-v0.13.0...tauler-configgen-v0.13.1) - 2026-12-09
+
+### Fixed
+
+- *(deps)* bump serde to 1.0.230 ([#953](https://github.com/kantord/tauler/pull/953))
+- *(deps)* update rust crate jsonschema to v0.64.1 ([#938](https://github.com/kantord/tauler/pull/938))
+
+### Other
+
+- update serde-json ([#945](https://github.com/kantord/tauler/pull/945))
+
 ## [0.13.0](https://github.com/kantord/tauler/compare/tauler-configgen-v0.12.0...tauler-configgen-v0.13.0) - 2026-12-01
 
 ### Fixed
