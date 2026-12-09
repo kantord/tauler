@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.1](https://github.com/kantord/tauler/compare/tauler-core-v0.4.0...tauler-core-v0.4.1) - 2026-12-09
+
+### Fixed
+
+- *(deps)* bump serde to 1.0.230 ([#953](https://github.com/kantord/tauler/pull/953))
+- *(deps)* update optative + quickjs ([#917](https://github.com/kantord/tauler/pull/917))
+- *(deps)* update oxc crates to v0.161.0 ([#937](https://github.com/kantord/tauler/pull/937))
+
+### Other
+
+- update serde-json ([#945](https://github.com/kantord/tauler/pull/945))
+- *(deps)* update patch updates ([#921](https://github.com/kantord/tauler/pull/921))
+
 ## [0.4.0](https://github.com/kantord/tauler/compare/tauler-core-v0.3.15...tauler-core-v0.4.0) - 2026-12-01
 
 ### Added

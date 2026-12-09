@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.13.1](https://github.com/kantord/tauler/compare/tauler-notify-v0.13.0...tauler-notify-v0.13.1) - 2026-12-09
+
+### Fixed
+
+- *(deps)* bump serde to 1.0.230 ([#953](https://github.com/kantord/tauler/pull/953))
+- *(deps)* update rust crate zbus to v6.6.0 ([#944](https://github.com/kantord/tauler/pull/944))
+
+### Other
+
+- update serde-json ([#945](https://github.com/kantord/tauler/pull/945))
+
 ## [0.13.0](https://github.com/kantord/tauler/compare/tauler-notify-v0.12.0...tauler-notify-v0.13.0) - 2026-12-01
 
 ### Fixed
