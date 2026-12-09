@@ -2,6 +2,10 @@
 # Breaks the version bump loop (release-plz#1181), where the "chore: release"
 # commit's own Cargo.toml changes read as unreleased work.
 release_commits = "^(feat|fix|refactor|perf|build)"
+# TEMPORARY: the published 0.13.0 crates pin `serde = "=1.0.229"`, which crates.io
+# yanked, so cargo-semver-checks cannot resolve its baseline. Remove this line
+# once a release newer than 0.13.0 has been published.
+semver_check = false
 
 [[package]]
 name = "tauler"
