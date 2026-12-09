@@ -234,8 +234,8 @@ importers:
         specifier: 4.0.0
         version: 4.0.0
       simple-icons:
-        specifier: 16.39.0
-        version: 16.39.0
+        specifier: 16.40.0
+        version: 16.40.0
       three:
         specifier: 0.185.1
         version: 0.185.1
@@ -2656,8 +2656,8 @@ packages:
     resolution: {integrity: sha512-imjLsVHgPuWhvpU3P+zOekvMYqnel7QmKsFC4Sn0fCuAvaaalBsxwKEsrU8Ko5BdFnZA6Go/8a0RzahS634UgA==}
     engines: {node: '>=20'}
 
-  simple-icons@16.39.0:
-    resolution: {integrity: sha512-LHSABBcOUtTnBTclT0cNigYQkcYrJQONMD3E3FTIfkg3i2BOH7y8U8dYJapwxODMLgK5QRNlmKGzLZF1gLE6mQ==}
+  simple-icons@16.40.0:
+    resolution: {integrity: sha512-mR75mzXiX1woDbERaCYfDOn9/AuneWb0c4N+fLjqi5foLEz7HT4nYJfXZD1p8qwbFRVYvMAGHkc7ME4TnDCQyA==}
     engines: {node: '>=0.12.18'}
 
   sirv-cli@3.0.1:
@@ -5142,7 +5142,7 @@ snapshots:
       '@shikijs/vscode-textmate': 10.1.0
       '@types/hast': 3.0.5
 
-  simple-icons@16.39.0: {}
+  simple-icons@16.40.0: {}
 
   sirv-cli@3.0.1:
     dependencies:
