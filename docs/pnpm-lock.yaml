@@ -283,8 +283,8 @@ importers:
         specifier: 0.28.2
         version: 0.28.2
       html-validate:
-        specifier: 11.26.0
-        version: 11.26.0
+        specifier: 11.27.0
+        version: 11.27.0
       oxfmt:
         specifier: 0.81.0
         version: 0.81.0
@@ -2013,8 +2013,8 @@ packages:
   hsluv@1.0.2:
     resolution: {integrity: sha512-HTYvUWwnkH63bzIWEz0wek//GCqSRv6Tqeo9RWhEvra3dVsjiPVIvPYZs7/LbCkEuR03lfJvqRyCSI5HXAMpqA==}
 
-  html-validate@11.26.0:
-    resolution: {integrity: sha512-v/EG5xoO7IVrUoEnbZlvlgqjZkyJQSS3cqBZhONy4MLfqi17ZokUdTrK7ypcM2J4RnWMHSUd8QbZM4BvQ8sKdg==}
+  html-validate@11.27.0:
+    resolution: {integrity: sha512-8kFz2rH71q58mnoRgcTq8cKYniGX0q14JuZMJunUMiTSmkWL7zMmTFBK7DRBIZgGGNF1h6bJzlumRyCjinnHEw==}
     engines: {node: ^22.22.0 || >= 24.8.0}
     hasBin: true
     peerDependencies:
@@ -4147,7 +4147,7 @@ snapshots:
 
   hsluv@1.0.2: {}
 
-  html-validate@11.26.0:
+  html-validate@11.27.0:
     dependencies:
       '@html-validate/stylish': 6.1.0
       '@sidvind/better-ajv-errors': 7.0.0(ajv@8.20.0)
