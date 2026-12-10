@@ -4,8 +4,12 @@ description: Run a program and show the latest line it prints.
 template: article
 ---
 
-Name a program, and the layout gets the latest line it printed, again on every new line.
-A program read this way is a **stream**.
+You want a clock on your bar. The layout only describes what the bar looks like, so it
+does not run `date` itself. You name a program that prints the time instead. The layout
+gets the latest line the program printed, and gets it again on every new line.
+
+A program read this way is a **stream**. Here it is a shell loop that prints the time
+every second:
 
 ```jsx
 export default function render() {
@@ -25,17 +29,16 @@ export default function render() {
 ## How it works
 
 Tauler runs the program and reads what it prints, one line at a time. It keeps one value
-for each stream, the latest line, and runs the layout again when that value changes. The
-layout never starts or stops anything: each run names the programs it reads, and Tauler
-starts the new ones, keeps the ones named again, and stops the rest. A program is
-recognised by its `bin` and its `script` together, so two components that name the same
-pair read one running program.
+for each stream: the latest line. When that value changes, Tauler runs the layout again.
+
+The layout never starts or stops a program. Each run names the programs it reads. Tauler
+starts the new ones, keeps the ones named again, and stops the rest.
 
 ## Common tasks
 
 ### Read JSON
 
-`useJSONStream` parses each line, so the program can print an object:
+Swap `useStringStream` for `useJSONStream`. It parses each line, so the program can print an object:
 
 ```jsx
 const disk = useJSONStream("/bin/sh", `
@@ -50,16 +53,34 @@ const disk = useJSONStream("/bin/sh", `
 
 ### Run a program of your own
 
-Leave the script out to run an executable as it is. `~/` is your home directory:
+Replace the shell script with the path of an executable, and leave the script out. `~/` is your home directory:
 
 ```jsx
 const weather = useJSONStream("~/.config/tauler/bin/weather");
 ```
 
+### Use one value in two places
+
+Read the stream at the top of the render function and use the variable below. Two
+components that name the same `bin` and `script` also work, and read one running program:
+
+```jsx
+const CLOCK = `while true; do date +"%H:%M"; sleep 1; done`;
+
+function Clock() {
+  return <div>{useStringStream("/bin/sh", CLOCK)}</div>;
+}
+
+function Greeting() {
+  const hour = Number(useStringStream("/bin/sh", CLOCK).slice(0, 2));
+  return <div>{hour < 12 ? "Good morning" : "Good afternoon"}</div>;
+}
+```
+
 ### Keep the last values
 
-Pipe the output through `tauler-accumulate` to get the last lines as an array, oldest
-first:
+Pipe the script's output through `tauler-accumulate`. The stream becomes an array of the
+last lines, oldest first:
 
 ```jsx
 const load = useJSONStream("/bin/sh", `
@@ -83,7 +104,7 @@ const recent = useJSONStream("/bin/sh", `
 
 ### Show the last lines in a table
 
-The window is an ordinary array, so a component takes it as it is:
+Pass the array to a component as it is. It is an ordinary array:
 
 ```jsx
 import { DataTable } from "@ui/datatable";
@@ -102,41 +123,24 @@ function RecentLogs() {
 }
 ```
 
-### Use one value in two places
-
-Read the stream at the top of the render function and use the variable below. Reading
-the same `bin` and `script` in two components also works, and still runs one program:
-
-```jsx
-const CLOCK = `while true; do date +"%H:%M"; sleep 1; done`;
-
-function Clock() {
-  return <div>{useStringStream("/bin/sh", CLOCK)}</div>;
-}
-
-function Greeting() {
-  const hour = Number(useStringStream("/bin/sh", CLOCK).slice(0, 2));
-  return <div>{hour < 12 ? "Good morning" : "Good afternoon"}</div>;
-}
-```
-
 ## Rules
 
 **Call a `use` function on every run, never inside a branch that sometimes does not
-run.** A program that a run does not name is stopped, and it starts from nothing when a
-later run names it again. For a program that holds state, such as
+run.** A run that does not name a program stops it. It starts from nothing when a later
+run names it again. For a program that holds state, such as
 [`tauler-notify`](/docs/data/tauler-notify/), that loses the state.
 
-**Keep `bin` and `script` the same from run to run.** They identify the program. A
-script built from a changing value is a new program on every change: the old one is
-stopped and the new one starts with no value.
+**Keep `bin` and `script` the same from run to run.** Together they identify the
+program, so two components that name the same pair read one running program. A script
+built from a changing value is a new program on every change. Tauler stops the old one,
+and the new one starts with no value.
 
 **Call the `use` functions inside the render function or a component.** A call at the
-top level of a file runs once, when the file loads, so later runs do not name the
-program and Tauler stops it.
+top level of a file runs once, when the file loads. Later runs do not name the program,
+so Tauler stops it.
 
-**Guard against the first run.** No line has arrived yet, so `useStringStream` returns
-`""` and `useJSONStream` returns `null`. `?? []` and `?.` cover it.
+**Guard against the first run.** No line has arrived yet. `?? []` and `?.` cover the
+empty value (see Behaviour below).
 
 **Print one value per line, and flush it.** Tauler reads lines. A program that buffers
 its output shows nothing until the buffer fills.
