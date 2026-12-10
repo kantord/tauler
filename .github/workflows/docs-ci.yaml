@@ -57,7 +57,7 @@ jobs:
       # inside a try/catch (DemoColumn's own boot) fail silently instead,
       # which is what let this gap go unnoticed. Mirrors deploy-docs.yaml's
       # "Build the browser assets" step — same toolchain, same recipe.
-      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
         with:
           toolchain: "1.100.1"
           targets: wasm32-unknown-unknown
