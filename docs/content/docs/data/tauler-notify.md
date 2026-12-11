@@ -46,8 +46,9 @@ cargo install tauler-notify
 
 It is a real freedesktop notification daemon: it claims `org.freedesktop.Notifications`
 on the session bus, so applications send it notifications the usual way. Because it takes
-that D-Bus name, it replaces daemons like dunst or mako. It cannot run beside them: if
-another daemon already owns the name, `tauler-notify` exits at startup and logs
+that D-Bus name, it replaces daemons like dunst or mako, and it cannot run beside them.
+If another daemon already owns the name, `tauler-notify` takes it over only when that
+daemon allows it. Otherwise it exits at startup with an error that starts with
 `D-Bus connection failed (session bus unavailable, or another daemon owns
 org.freedesktop.Notifications)`. Stop the other daemon first.
 

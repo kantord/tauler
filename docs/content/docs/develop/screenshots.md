@@ -66,14 +66,18 @@ on the picture.
   does not need the font installed. Bitmap colour glyphs, such as emoji from a bitmap emoji font, are embedded as images.
 - **Padded.** The layout sits on a canvas with a 16 px margin on every side. `--width`
   includes both margins.
-- **Streams are empty.** Streams do not run. `useStringStream` and `useJSONStream` return
-  empty values, so a layout that reads [live data](/docs/data/streams/) renders its empty state. A
+- **Streams are empty.** Streams do not run. `useStringStream` returns `""` and `useJSONStream`
+  returns `null`, so a layout that reads [live data](/docs/data/streams/) renders its empty state. A
   screenshot cannot show real data. To show populated values, write
   them into the layout as constants.
-- **One file.** Relative imports such as `./components/Clock.jsx` do not resolve, so a
-  layout that imports other files fails. Render a layout that fits in one file.
+- **One file.** Relative imports such as `./components/Clock.jsx` and package imports such
+  as `@gh/owner/repo` do not resolve, so a layout that imports other files fails. Render a
+  layout that fits in one file.
+- **No screen.** `ctx` holds only `theme`. `ctx.screen_width`, `ctx.screen_height`,
+  `ctx.output` and `ctx.dpi` are `undefined`.
 - **Stores start fresh.** Every Store shows its default value.
 - **Image files are blank.** An `<img>` whose `src` is a file path draws nothing. A `data:` URL works.
+- **Charts are blank.** A [`<D3Figure>`](/docs/components/#d3figure) draws nothing.
 
 ## Options
 
@@ -81,8 +85,8 @@ on the picture.
 | --------------------- | ----------------- | ---------------------------------------------------------------------------------------- |
 | `--input`             | none              | Path to the JSX source or `layout.op.mdx`. Required unless `--swatch` is given.          |
 | `--output`            | none, required    | Path to write the SVG to.                                                                |
-| `--theme`             | `dark`            | `dark` or `light`. Selects the default theme of that mode. With `--theme-name` or `--theme-file`, overrides the mode that theme carries. |
-| `--theme-name`        | the default theme | A [built-in theme](/docs/themes/) by name, such as `tokyonight-night`.                   |
+| `--theme`             | none              | `dark` or `light`. Selects the default theme of that mode; without any theme, the render uses `default-dark`. With `--theme-name` or `--theme-file`, overrides the mode that theme carries. |
+| `--theme-name`        | none              | A [built-in theme](/docs/themes/) by name, such as `tokyonight-night`.                   |
 | `--theme-file`        | none              | A theme YAML file. Wins over `--theme-name`. It must define every core and ANSI token.   |
 | `--width`             | `400`             | Document width in CSS pixels, including the 16 px margins.                               |
 | `--font-path`         | none              | A TTF or OTF file to use as the primary sans-serif font.                                 |
@@ -152,7 +156,7 @@ std::fs::write("hello.svg", &shot.svg)?;
 with fonts from the machine. `render` accepts a whole `layout.op.mdx` as well as plain JSX,
 with the frontmatter rules above. It returns an `Error` when the frontmatter, a theme file
 or the source does not parse or evaluate. A `palette` in `Options` takes precedence over the
-frontmatter theme, which is then not read or checked.
+frontmatter theme. Its `theme.file` and `theme.name` are then not read or checked.
 
 The returned `Screenshot` holds:
 

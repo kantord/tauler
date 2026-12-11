@@ -96,7 +96,7 @@ program that sets a light level. See
 ```jsx
 const lights = useDispatch("~/.config/tauler/bin/lights");
 
-<div on_drag={(p) => [lights.setLevel({ level: Math.round(p.x / p.width * 100) })]} />
+<div class="h-full w-full" on_drag={(p) => [lights.setLevel({ level: Math.round(p.x / p.width * 100) })]} />
 ```
 
 ### Ship the program beside the layout file

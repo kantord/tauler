@@ -27,7 +27,9 @@ The file is watched and hot-reloaded. On reload every subprocess is restarted an
 stream values are cleared, so a reload is a cold start, not a refresh. A
 [store](/docs/data/shared-stores/) keeps its value, as long as the new layout still
 declares it under the same name in the same file. A store you rename, move to another
-file, or drop loses its value.
+file, or drop loses its value. A [local store](/docs/data/local-stores/) whose component
+is only written once a stream has a value also starts over: the first run after a reload
+has no stream values.
 
 Components are plain JS functions that take props and return a tree. There is nothing to
 register: JSX handles `<Card />` as a function call already.
@@ -133,8 +135,8 @@ are not HTML:
 | `panel` | one desktop surface — an X11 window, a Wayland layer surface or a macOS window |
 | `wallpaper` | paints its content into the desktop background of one screen |
 
-Both surface kinds take the same content. A wallpaper has no geometry props, and its
-finished pixels go to the desktop background instead of a window. Each draws only its first child and drops the rest, so wrap the content in one
+Both surface kinds take the same content. A wallpaper has no geometry props, and it
+sits behind every window as the desktop background. Each draws only its first child and drops the rest, so wrap the content in one
 element. `<surface type="panel">` and `<surface type="wallpaper">` are accepted long-hand
 spellings. A bare `<surface>` names no kind and is a parse error.
 
@@ -224,8 +226,7 @@ than a file to read, so no file on disk can shadow it (see
 Two things about that snippet are load-bearing:
 
 **Use an `<img>` node, not `backgroundImage: url(tauler:root-bg)`.** Both work, but the
-background-image path is much slower: on a full-height panel it adds several times as
-much to each render as an `<img>` node does.
+background-image path has been much slower on a full-height panel.
 
 **Keep the overlaying content `position: relative`, not `absolute`.** Relative content
 placed after the image paints above it, and the image stays the only absolutely-positioned sibling:

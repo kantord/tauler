@@ -77,7 +77,8 @@ Give a function that returns the list. It receives the pointer:
 
 ### Make a click reach a screen reader
 
-Add `role="button"`, and a label when the text is not what a person should hear. See
+On Linux, add `role="button"`, and a label when the text is not what a person should hear.
+On macOS, a screen reader cannot reach a click. See
 [Accessibility](/docs/accessibility/):
 
 ```jsx
@@ -102,7 +103,7 @@ reader can still activate it if it has `role="button"`; see [Accessibility](/doc
 ```
 
 You do not have to guess which case you are in. The first click on the surface logs a
-warning that names the element by its tag, id and class:
+warning that names the element by its tag, and by its id and class if it has them:
 
 ```
 WARN on_click on a node that is never painted on its own — inline elements
@@ -149,7 +150,7 @@ The function receives the pointer, **relative to the element**, in CSS pixels:
 | `p.x`, `p.y` | offset from the element's top-left; for a rotated or scaled element, from the top-left of its bounding box |
 | `p.press_x`, `p.press_y` | where the button went down; on a click, equal to `p.x`, `p.y` |
 | `p.width`, `p.height` | the element's size; for a rotated or scaled element, the size of its bounding box |
-| `p.buttons` | bitmask of held buttons, `1` for primary; `undefined` in a browser preview |
+| `p.buttons` | bitmask of held buttons: `1` primary, `2` secondary, `4` middle; on Wayland always `1`, whichever button was pressed; `undefined` in a browser preview. Any button press runs `on_click`, so check this field to act on one button only |
 
 ### Behaviour
 

@@ -58,7 +58,7 @@ Use `ctx`, which needs no stream:
 
 ### Show a picture of the wallpaper behind a panel
 
-`tauler:root-bg` is the only other name with this prefix that a layout writes. It is an image, not a stream. See
+`tauler:root-bg` is the only other name with this prefix that a layout writes. It is an image, not a stream. It shows only when a `<wallpaper>` is drawn on the same screen. See
 [Seeing through a panel](/docs/layout-file/#seeing-through-a-panel):
 
 ```jsx
@@ -75,7 +75,7 @@ which need not be the names the compositor uses for `output`.
 
 **Fall back to an empty array.** The value is `null` until the first one arrives.
 
-**Pass no script.** A built-in stream takes one argument, its name.
+**Pass no script.** A built-in stream takes one argument, its name. With a script as well, the read never matches and stays `null`.
 
 **Give each panel its own `id`, and a `width` and a `height`.** A panel that lacks one
 of them is an error for the whole layout. `anchor` supplies no size.
