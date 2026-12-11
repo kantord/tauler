@@ -6,7 +6,7 @@ description: The three kinds of component, what tells them apart, and which of t
 A component is a plain JavaScript function that takes props and returns a tree. There is
 nothing to register — JSX turns `<Card />` into a function call already. Tauler ships a set
 of them as `@ui/*` modules, and the [component reference](/docs/component-reference/) lists
-every one with a rendered example.
+every Display and Control component you import from `@ui/`, with a rendered example.
 
 ```jsx
 import { Card, CardContent } from "@ui/card";
@@ -24,25 +24,28 @@ kinds:
 
 | kind | draws | takes | ships as |
 |---|---|---|---|
-| **Data** | nothing | a function as its child, and calls it with data | none; you write them |
-| **Display** | its props, as pixels | props | `<Card>`, `<Badge>`, `<Progress>`, `<Table>`, `<Icon>`, `<D3Figure>` |
-| **Control** | a value, as pixels — and dispatches events when you touch it | a `value` and an `on_change` | `<Slider>`, `<Knob>`, `<ScrollArea>` |
+| **Data** | nothing | a function as its child, and calls it with data | only the older `<Module>`; you write them |
+| **Display** | its props, as pixels | props | `<Card>`, `<Badge>`, `<Progress>`, `<Table>`, `<DataTable>`, `<Icon>`, `<D3Figure>` |
+| **Control** | a value, as pixels — and dispatches events when you touch it | a `value` (`scroll_top` on the scroll pair) and an `on_change` | `<Slider>`, `<Knob>`, `<ScrollArea>`, `<ScrollBar>` |
 
-Exactly one applies to a component. Where two seem to, the earlier row wins: a component
+At most one applies to a component; some things have [no kind](#what-has-no-kind). Where two seem to, Data and Control each win over Display: a component
 that hands data to a render prop is a Data component however much frame it draws around the
 result, and a component with an `on_change` is a Control whatever else it displays.
 
 ## Data components
 
-A Data component renders no pixels. Its child is a function, and the component's whole job
+A Data component draws nothing from its data itself. Its child is a function, and the component's whole job
 is to call that function with data and return whatever comes back.
 
-The kind is defined by the shape, not by where the data comes from. A function that only
-reshapes what it is given is a Data component:
+The kind is defined by the shape, not by where the data comes from. A component that only
+reshapes what it is given, and hands the result to its child function, is still a Data component. Children always arrive as an array, so take
+the function as its first item:
 
 ```jsx
-function Peak({ samples, children }) {
-  return children(Math.max(0, ...samples));
+import { Progress } from "@ui/progress";
+
+function Peak({ samples, children: [render] }) {
+  return render(Math.max(0, ...samples));
 }
 
 <Peak samples={load}>
@@ -50,7 +53,7 @@ function Peak({ samples, children }) {
 </Peak>
 ```
 
-Because every stream value is computed at the top of the render function, a Data component
+Because a stream hook can be called in the render function or in any component, a Data component
 is never the only way to reach a value — it is a way to scope one. To read a value from
 another program, call [`useJSONStream`](/docs/data/streams/) or
 [`useService`](/docs/data/services/); neither needs a component.
@@ -63,7 +66,8 @@ one: `<Card>` and its parts, `<Badge>`, `<Progress>`, `<Table>` and `<DataTable>
 
 A wrapper that only decorates its children, like `<Card>`, is a Display component too —
 wrapping is not a kind of its own. Underneath, every Display component is HTML elements,
-so `class` reaches it the same way it reaches a `<div>`; see
+and a `class` you give one reaches it the same way it reaches a `<div>` — except
+`<DataTable>`, `<TableHeader>`, `<TableBody>` and `<D3Figure>`, which take no `class`; see
 [Elements and styling](/docs/elements/).
 
 ```jsx
@@ -75,15 +79,15 @@ import { Badge } from "@ui/badge";
 ```
 
 A Display component has no way to react to a click of its own. For that, put an `on_click`
-on an element inside it — or reach for a Control.
+on a block-level element inside it, such as a `<div>` — or reach for a Control.
 
 ## Control components
 
-A Control — `<Slider>`, `<Knob>` and `<ScrollArea>` are the three that ship — is a Display
-component that also dispatches events when you press or drag it. It does not remember what you
-did. There is no `useState` behind it and no value store in the runtime: the value it shows
-is the value you pass in, read fresh from a stream on every tick, and a press only changes
-what you see once the process that owns the value has said so.
+A Control — `<Slider>`, `<Knob>`, `<ScrollArea>` and `<ScrollBar>` are the four that ship —
+draws like a Display component and also dispatches events when you press or drag it. It does not
+remember what you did. There is no `useState` behind it and it keeps no value of its own: the
+value it shows is the value you pass in, read fresh on every tick, and a press only changes
+what you see once whatever owns the value — a program or a Store — has said so.
 
 ```jsx
 import { Slider } from "@ui/slider";
@@ -106,10 +110,10 @@ the volume".
 That also means a control needs somebody to hold its value. A slider that only filters a
 chart on screen has no subprocess to talk to, so it keeps the number in a
 [Store](/docs/data/shared-stores/): `on_change` writes it, and the next tick renders it. A
-reusable control that holds its own value declares
+reusable component built around a control can keep that value in
 [a Store of its own](/docs/data/local-stores/).
 
-`on_change` takes the value the pointer is over and returns events — one, or an array of
+`on_change` takes the new value and returns events — one, or an array of
 them, the same shape every [handler](/docs/interaction/clicks/) takes. `<Slider>`
 does the arithmetic from `min`, `max` and `step`, so a program receives a number in its own
 units and never sees a coordinate. Omit `on_change` and a Control still renders — it is
@@ -124,9 +128,9 @@ before you write a third.
 is what `min` and `max` are, and it means pressing a slider jumps it to where you pressed —
 which is what a slider should do.
 
-`<Knob>` reads a **displacement**: how far the pointer has come since the press. That needs
+`<Knob>` reads a **displacement**: how far the pointer has turned around the knob's centre since the press. That needs
 no scale at all, which is why it has no `min` and no `max`, and it means pressing a knob
-anywhere turns it by nothing. It follows your hand instead of jumping to it.
+anywhere turns it by nothing. It follows your hand instead of jumping to it. Turn it by the rim: a press or drag near the centre is ignored.
 
 ```jsx
 import { Knob } from "@ui/knob";
@@ -140,48 +144,51 @@ const [audio, dispatch] = useService("~/.config/tauler/bin/volume");
 />
 ```
 
+This assumes a `volume` program that also prints a `balance` and handles `setBalance`; the one in [Offload state to an external program](/docs/data/services/) handles only `set`.
+
 `<Knob>` reports an angle in degrees — 0 points up, and it grows clockwise. The angle wraps
 into 0–360, so turning past the top comes round rather than running off the end. It does not
 count whole turns; there is no scale for them to mean anything on.
 
 ### Dragging
 
-`<Slider>` is draggable: press and sweep, and the value follows. It works the way a slider
-on a web page works — pressing **captures** the pointer, so every movement until you let go
-goes to that slider whatever you slide over, and dragging off the panel and back on resumes
-where the pointer is.
+Every shipped Control with an `on_change` is draggable: press and sweep, and the value
+follows. On `<ScrollArea>` and `<ScrollBar>` the drag starts on the thumb; pressing the track does nothing. It works the way a slider on a web page works — pressing **captures** the pointer,
+so every movement until you let go goes to that control whatever you slide over, even
+off the panel.
 
-Nothing else drags unless you ask. Any element can, with `on_drag` — which is how you write
+Nothing else drags unless you ask. Any block-level element can, with `on_drag` — which is how you write
 a Control of your own (see [Build a control that drags](/docs/interaction/drags/)):
 
 ```jsx
-<div on_drag={p => [lights.setLevel({ level: Math.round(p.x / p.width * 100) })]} />
+<div class="w-[120px] h-[16px]" on_drag={p => [lights.setLevel({ level: Math.round(p.x / p.width * 100) })]} />
 ```
 
 `on_drag` fires on the press as well as on every movement after it, so a plain click with no
 movement still does something and a control needs only one handler. Leave it off for
-buttons — a workspace switcher that answered a drag would switch to every workspace the
-pointer crossed.
+buttons: a button needs only `on_click`.
 
 The handler receives the pointer's position **relative to the element**, in CSS pixels:
 
 | field | meaning |
 |---|---|
-| `p.x`, `p.y` | offset from the element's top-left. **Negative** above or left of it, and past `width`/`height` beyond it — clamp if you want clamping |
+| `p.x`, `p.y` | offset from the top-left of the element's box (for a rotated or scaled element, the box around it). **Negative** above or left of it, and past `width`/`height` beyond it — clamp if you want clamping |
 | `p.press_x`, `p.press_y` | where the button went down, in the same coordinates. Subtract to get how far the drag has come; on the press itself it equals `p.x`, `p.y` |
-| `p.width`, `p.height` | the element's own size |
+| `p.width`, `p.height` | the element's size on screen; for a rotated or scaled element, the size of the box around it |
 | `p.buttons` | bitmask of held buttons, `1` for primary |
 
-There is no speed and no per-event delta — those two points are the whole story, so the same
-gesture always gives the same result however fast you made it.
+There is no speed and no per-event delta — those two points are the whole story, so where
+you let go decides the result, not how fast you got there. One exception: a `<Knob>` drag
+that ends near the centre keeps the last value it reported, and that depends on how fast
+you moved.
 
 Nothing is dispatched when a movement produces the events that were just sent, so a drag
-costs one event per distinct value, not one per pixel. Giving a control a `step` is what
+costs one event per change of value, not one per pixel. A coarser `step` on a `<Slider>` or `<Knob>` is what
 keeps that number small.
 
 Drag is X11-only for now. On Wayland and macOS no movement is reported, so a slider still
-works as click-to-set — and a knob, which has nothing to read but the movement, does
-nothing at all there.
+works as click-to-set — and a knob, which has nothing to read but the movement, cannot
+turn there.
 
 ## D3Figure
 
@@ -221,7 +228,7 @@ function LoadChart({ samples }) {
 }
 ```
 
-The samples come from a stream, the way any history does:
+The samples come from a stream, the way any history does. `tauler-accumulate` is a separate program: install it with `cargo install tauler-accumulate` first (see [Streams](/docs/data/streams/)):
 
 ```jsx
 const load = useJSONStream("/bin/sh", `
@@ -244,10 +251,10 @@ const load = useJSONStream("/bin/sh", `
 | `draw` | `(svg, d3, { name }) => void` | draws into `svg` |
 
 `svg` is a d3 selection of an `<svg>` with that `width` and `height`, a `viewBox` of
-`0 0 width height` and `font-family: sans-serif`. `d3` is d3 7.9.0.
+`0 0 width height` and a `font-family="sans-serif"` attribute. `d3` is d3 7.9.0.
 
 `name` is the name Tauler gives this drawing. It is different for each key and size, so use
-it for ids inside the drawing, such as a clip-path's. A page has a single DOM, so two
+it for ids inside the drawing, such as a clip-path's. A string or number key goes into it as written, so keep spaces, quotes and parentheses out of such a key if you use `name` as an id. In a browser, a page has a single DOM, so two
 figures that both use a fixed id such as `"clip"` can take each other's.
 
 `width` and `height` must be numbers greater than 0. A string such as `"248"` fails with an
@@ -255,22 +262,22 @@ error that names them.
 
 ### Change the key when the drawing should change
 
-A figure whose key does not change is not drawn again until the layout file is saved or
-its `width` or `height` changes: Tauler does not run `draw` to see whether its output
+A figure whose key does not change is not drawn again until the layout reloads, such as when you save it or a file it imports,
+its `width` or `height` changes, or it leaves the layout and comes back: Tauler does not run `draw` to see whether its output
 changed. Give the figure a new key when what it shows changes,
 and the simplest way to get one is to derive it from the data, as `LoadChart` does from its
-newest sample. A figure with no `key` fails with an error that names it.
+newest sample. A figure with no `key`, or with `""` as its key, fails with an error that names it.
 
 This is what `key` means everywhere in a layout file: the same key is the same thing, and
 a new key is a new thing that starts over. A component with a
 [Store of its own](/docs/data/local-stores/) loses it when its
-`key` changes, in the same way. So keep what must outlast a redraw, such as a zoom level,
+`key` changes, in the same way, if that key is a string or a number; an object or array key on a component does not start its Store over. So keep what must outlast a redraw, such as a zoom level,
 in the component around the figure, not in anything the figure's key decides.
 
 A key must follow from what the render sees: the data, the streams and the
 [Stores](/docs/data/shared-stores/). A key built from `Math.random()`, `Date.now()`, state kept
 at module scope, or a Store value that the render itself changes on every tick is not
-drawn on the desktop, and Tauler logs a warning.
+drawn on the desktop. Tauler logs a warning the first time after each layout load.
 
 A key can also be an object or an array. Tauler names it by a hash of its JSON, so you can
 pass the figure's inputs directly:
@@ -287,22 +294,22 @@ fails with an error that names where in the key it is. JSON would drop or change
 value, so two different keys could name the same drawing. A key that is itself a function,
 a symbol, a `BigInt`, a `Date` or another object that is not plain fails the same way.
 
-An object key is checked and turned into JSON on every tick, on the desktop twice: once for
-your layout and once where the figure is drawn. For 500 rows of 3 fields, that is about 1.5 ms
+An object key is checked and turned into JSON on every tick, and on the desktop once more
+each time the figure is drawn. For 500 rows of 3 fields, that is about 1.5 ms
 per figure each time. For large data, a string key you make yourself, such as the newest
 timestamp, is cheaper.
 
-The key is the only thing Tauler compares. A `draw` that reads anything not in the key still
+The key and the size are the only things Tauler compares. A `draw` that reads anything else still
 draws a stale picture when that thing changes.
 
 ### What a slow drawing looks like
 
 On the desktop, `draw` runs off Tauler's own loop. A slow drawing shows up a little later;
 your layout does not freeze while it is drawn. Until a figure's drawing arrives, the figure
-shows its previous drawing, or nothing.
+shows the drawing that was in its place before — usually its own previous one — or nothing.
 
 A `draw` that runs longer than 5 seconds is stopped. A `draw` that throws leaves the
-previous drawing in place and logs a warning once.
+previous drawing in place and logs a warning each time it fails.
 
 ### Pass the data in
 
@@ -331,8 +338,8 @@ gradients, patterns, clip paths, masks, markers, filters and `<style>` rules all
 names a file or a web address draws nothing.
 
 Text is drawn with the fonts your layout has: `sans-serif` (your `fonts.primary`, if you set
-one), `monospace`, and the families you registered in `fonts.primary` or `fonts.extra` (see
-[Fonts](/docs/elements/#fonts)). A `font-family` list is tried left to right. Text whose
+one, or else the font fontconfig picks), `monospace` (the font fontconfig picks), and the families you registered in `fonts.primary` or `fonts.extra` (see
+[Fonts](/docs/elements/#fonts)). On a system without fontconfig, such as macOS, a generic family with no font of yours behind it gets the fallback face. A `font-family` list is tried left to right. Text whose
 families are all unknown still draws, but in a fallback face, possibly not at the weight
 you asked for.
 
@@ -343,9 +350,9 @@ family, so prefer `sans-serif` or `monospace`.
 
 ### Measure text with `measureText`
 
-On the desktop, `getBBox`, `getComputedTextLength` and `getBoundingClientRect` measure
-nothing. Call [`measureText`](/docs/elements/#measure-text-measuretext) instead, in `draw`
-or anywhere else in the layout file. It returns the width Tauler draws the text at.
+On the desktop, `getBBox` and `getComputedTextLength` do not exist, and
+`getBoundingClientRect` returns all zeros. Call [`measureText`](/docs/elements/#measure-text-measuretext) instead, in `draw`
+or anywhere else in the layout file. Its `width` is the width Tauler draws the text at.
 
 ### The first figure downloads d3
 
@@ -373,9 +380,11 @@ loads once it lands, like a [Package](/docs/packages/).
 
 ### In a browser
 
-On this site's live examples, `draw` runs against the page's real DOM and the drawing stays
-in the page as an inline `<svg>`. Text measurement works there. `import "d3"` at the top of
-a layout file works too, with the same d3 7.9.0.
+On this site's live examples, `draw` runs against a real browser `<svg>` that is not yet in
+the page, and the drawing then goes into the page as an inline `<svg>`. `measureText` works
+there; `getBBox` and `getComputedTextLength` still measure nothing, because the `<svg>` is not
+on screen while `draw` runs. `import "d3"` at the top of
+a layout file works too, with d3 7.9.2, a patch release newer than the desktop's 7.9.0.
 
 ## What has no kind
 
@@ -385,7 +394,8 @@ Three things in a layout file look like components and are not one of the three:
   structure rather than content, and never reach the rasterizer. See
   [The layout file](/docs/layout-file/#nodes).
 - **`<I3Layout>`** produces shell nodes — the panels it lays out — rather than pixels or
-  data, so none of the kinds applies. See [Screen layout](/docs/layout/).
+  data, so none of the kinds applies. The same goes for the `<Panel>` and `<Workspaces>`
+  declarations inside it. See [Screen layout](/docs/layout/).
 - **Units.** `unit()` returns a component, but using one declares something that should be
   true in the world — a window's workspace, a light's state — and draws nothing. See
   [Units](/docs/units/).

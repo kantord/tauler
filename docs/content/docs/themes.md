@@ -3,7 +3,7 @@ title: Themes
 description: Choosing a built-in theme, writing your own, and the colour names a layout file can use.
 ---
 
-A theme is one set of colours for one appearance — dark or light. Layout files never name a
+A theme is one set of colours for one appearance — dark or light. Layout files don't need to name a
 colour directly. They name what a colour is **for** (`bg-card`, `text-muted-foreground`,
 `border-border`), and the active theme says what that colour is.
 
@@ -37,7 +37,7 @@ With no `theme:` block at all, Tauler draws with `default-dark`.
 An unknown name stops Tauler at startup and lists the names it knows. If you reload a layout
 file whose theme can't be loaded, the theme already on screen stays and the reason is logged.
 
-The built-in themes are made from these Neovim colour schemes, each under its own licence, which
+The other built-in themes are made from these Neovim colour schemes, each under its own licence, which
 ships with the theme in the repository:
 [tokyonight.nvim](https://github.com/folke/tokyonight.nvim) (Apache-2.0),
 [catppuccin/nvim](https://github.com/catppuccin/nvim),
@@ -88,7 +88,7 @@ fonts:
   heading: "Lora"
 ```
 
-`name` and `mode` are required. Colours are CSS colours: `#rrggbb`, `#rrggbbaa` or `oklch(…)`.
+`name` and `mode` are required. Colours are CSS colours, such as `#rrggbb`, `#rrggbbaa` or `oklch(…)`.
 `radius` and `fonts` are optional.
 
 A theme that leaves a required colour out, or gives any colour a value that is not one, does not
@@ -109,7 +109,7 @@ load — Tauler stops at startup and says which, instead of drawing elements wit
 | `border`, `input`, `ring`                                    | Outlines, input outlines, the focus ring          |
 | `ansi-black` … `ansi-white`, `ansi-bright-black` … `ansi-bright-white` | The 16 terminal colours             |
 
-These names follow [shadcn/ui](https://ui.shadcn.com/docs/theming).
+Apart from the `ansi-*` colours and `destructive-foreground`, these names follow [shadcn/ui](https://ui.shadcn.com/docs/theming).
 
 ### Colours a theme may add
 
@@ -127,7 +127,7 @@ pair. Every built-in theme clears it.
 
 ## Using theme colours in a layout
 
-A colour name works in any colour utility:
+A colour name works in `bg-`, `text-` and `border-` classes, with an optional `/NN` opacity:
 
 ```jsx
 <div class="bg-card text-card-foreground border border-border rounded-lg">

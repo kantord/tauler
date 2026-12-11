@@ -15,11 +15,12 @@ Two layouts are recognised, and Tauler picks one when it starts:
 
 1. `layout.op.mdx`, if it exists. Theme and fonts live in its frontmatter. This is the
    format [the layout file](/docs/layout-file/) describes.
-2. Otherwise the legacy pair: `layout.jsx` for the layout and `config.yaml` beside it for
-   the theme and fonts.
+2. Otherwise the legacy pair: `layout.jsx` for the layout and, optionally, `config.yaml`
+   beside it for the theme and fonts.
 
 If neither exists, Tauler starts and draws nothing, and logs that no layout file was found.
-Creating one afterwards is picked up without a restart.
+Creating one afterwards is picked up without a restart, as long as `$HOME/.config/tauler`
+already existed when Tauler started.
 
 The choice is made once. If you start Tauler on `layout.jsx` and later create a
 `layout.op.mdx`, Tauler keeps using `layout.jsx` until you restart it.
@@ -61,12 +62,15 @@ A reload is a cold start: every subprocess restarts and all stream values are cl
 ### A bad edit keeps what you have
 
 A reload that fails leaves the running layout as it was and writes the reason to the log.
-This covers a syntax error, an error while the layout runs, unreadable frontmatter, and an
-invalid `config.yaml`. Fix the file and save again.
+This covers a syntax error, an error when the new layout first runs, unreadable frontmatter,
+and an invalid `config.yaml`. Fix the file and save again.
 
-A theme that cannot be loaded behaves the same way on reload: the theme on screen stays, and
-the reason is logged. At startup there is no theme to keep, so a bad `theme.file`, an
-unknown `theme.name`, or unreadable frontmatter stops Tauler with the reason on stderr and in the log.
+The new layout first runs before any stream values arrive. An error that shows up only later,
+once data comes in, is logged, and the new layout stays.
+
+A theme that cannot be loaded on reload does not stop the reload: the new layout runs with the
+colours already on screen, the reason is logged, and a new `theme.mode` value still applies. At startup there is no theme to keep, so a bad `theme.file`, an
+unknown `theme.name`, or unreadable frontmatter stops Tauler with the reason on standard error.
 
 ### A new Tauler binary restarts Tauler
 
@@ -79,18 +83,19 @@ one, so Tauler never sees a half-written file.
 
 ## Logs
 
-Tauler logs to standard output at level `info`. Set `RUST_LOG` to change it, for example
-`RUST_LOG=debug tauler`.
+Tauler logs to standard error at level `info`. Set `RUST_LOG` to change it, for example
+`RUST_LOG=debug tauler`. To keep the log in a file, run `tauler 2> tauler.log`.
 
-A startup failure that stops Tauler — an unusable theme, or unreadable frontmatter or
-`config.yaml` — is also printed to standard error, so you see it at the terminal even if you
-redirect standard output. To capture both streams in one file, run `tauler > tauler.log 2>&1`.
+A startup failure that stops Tauler — an unusable theme, invalid frontmatter, or an invalid
+`config.yaml` — is also printed as a plain `tauler: ...` line on standard error, so you see
+it even when `RUST_LOG` hides log lines.
 
 ## When it crashes or freezes
 
-Two things append a line to `$HOME/.local/share/tauler-crash.log`:
+Two things append to `$HOME/.local/share/tauler-crash.log`:
 
-- A crash writes `PANIC:` followed by the message and location.
+- An internal error (a panic) writes `PANIC: panicked at` followed by the source location,
+  then the message on the next line. A crash from a signal, such as a segfault, writes nothing.
 - A watchdog checks every 10 seconds whether the main loop is still running. If it has not
   completed a turn for more than 10 seconds, it writes `FREEZE: main loop stalled for Ns`,
   where `N` is the number of seconds.
@@ -99,6 +104,7 @@ The watchdog only reports. It does not restart or stop Tauler.
 
 ## Updating packages
 
-`tauler pkg update` re-resolves every package your layout imports and rewrites the lockfile.
+`tauler pkg update` re-resolves every package in the lockfile, except those marked
+`development: true`, and rewrites the lockfile.
 It does not start the bar and does not touch a Tauler that is already running. See
 [Packages](/docs/packages/).

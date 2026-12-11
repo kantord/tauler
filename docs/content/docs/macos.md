@@ -11,11 +11,12 @@ with it. If you want a status bar that simply works, use
 
 - **One measurement is manual.** You read the screen's top inset and paste the values it
   implies into two files.
-  Under i3, Tauler works this out for you.
+  Under i3, `<I3Layout>` works the gaps out from your panel sizes.
 - **Native fullscreen is unhandled.** A window sent to its own Space with
   `macos-native-fullscreen` may not behave sensibly with Tauler.
-- **No CI coverage.** The Linux backend is tested end-to-end on every pull request. macOS
-  is not, so regressions here are found by you.
+- **No end-to-end tests.** The Linux backend is tested end-to-end on every pull request. On
+  macOS, CI builds and lints Tauler and runs the tests that need no desktop, so regressions in
+  what you see on screen are found by you.
 - **AeroSpace is pre-1.0** and ships beta builds only.
 :::
 
@@ -35,7 +36,7 @@ AeroSpace must be **0.21.0-Beta or newer** — older builds have no `aerospace s
 which is what drives Tauler.
 
 ```sh
-brew install --cask aerospace
+brew install --cask nikitabobko/tap/aerospace
 aerospace subscribe --help          # a usage line means you are new enough
 
 cargo install --path .              # tauler
@@ -70,7 +71,7 @@ same offset, or the two will not line up. This prints every value you need:
 
 ```sh
 osascript -l JavaScript -e 'ObjC.import("AppKit"); var s = $.NSScreen.mainScreen;
-  var i = s.frame.size.height - s.visibleFrame.size.height;
+  var i = s.frame.origin.y + s.frame.size.height - s.visibleFrame.origin.y - s.visibleFrame.size.height;
   ["layout.op.mdx:  MENU_BAR = " + i,
    "aerospace.toml:  inner.horizontal = " + Math.round(i / 2),
    "aerospace.toml:  inner.vertical = " + Math.round(i / 2),
@@ -104,7 +105,7 @@ Tauler should report the usable area itself and delete this whole step:
 **The top inset is usually not the menu bar.** On a notched Mac it is the camera housing,
 and it is reserved whether the menu bar is hidden or not — auto-hiding buys you almost
 nothing there. `gaps.outer.top` stays `0` because the inset is already outside
-`visibleFrame`; a value there is added to it and doubles the top gap.
+`visibleFrame`; a value there is added to it and widens the top gap by that much.
 
 **The left reservation subtracts the rail's padding.** The rail has no background of its
 own, so it appears to end where the pills end rather than at its true edge. Reserving the
@@ -117,8 +118,8 @@ so AeroSpace never sees its windows and never moves them. An `[[on-window-detect
 with `layout floating` looks like the fix and is not: floating windows still belong to a
 workspace, and still vanish when you leave it.
 
-**The rail cannot cover a visible menu bar.** winit maps its topmost window level to
-`kCGFloatingWindowLevel` (3); the menu bar sits at 24.
+**The rail cannot cover a visible menu bar.** Even a panel with `above` sits at the floating
+window level (3); the menu bar sits at 24.
 
 ## Workspace data
 
@@ -132,9 +133,14 @@ workspace, and still vanish when you leave it.
 ```
 
 Field names match [`tauler-i3`](/docs/data/tauler-i3/)'s, so
-a workspace strip written for i3 renders unchanged. Two differences: `urgent` is always
-`false` (AeroSpace has no urgency hint), and `apps` is extra — the app names on that
-workspace, deduplicated, since per-workspace app icons are the usual AeroSpace bar idiom.
+a workspace strip written for i3 renders unchanged. Three differences: `urgent` is always
+`false` (AeroSpace has no urgency hint), `visible` is extra — true for the workspace shown
+on each monitor — and `apps` is extra — the app names on that workspace, deduplicated,
+since per-workspace app icons are the usual AeroSpace bar idiom.
+
+The list differs too. It holds every workspace AeroSpace knows, empty ones and those on other
+monitors included, so filter it before you draw it. The example keeps the occupied ones and
+the focused one: `workspaces.filter((w) => w.focused || w.focused_windows.length)`.
 
 Switching is an event, dispatched by a click:
 

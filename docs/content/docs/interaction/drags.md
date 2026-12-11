@@ -4,8 +4,8 @@ description: Turn the pointer's position into a value while the button is held.
 template: article
 ---
 
-Put `on_drag` on an element, and it receives the pointer on the press and on every
-movement until the button is released. An element that turns that into a value is a
+Put `on_drag` on an element, and it receives the pointer on the press and as it moves,
+until the button is released. An element that turns that into a value is a
 **control**.
 
 ```jsx
@@ -28,7 +28,7 @@ export default () => (
 
 Pressing an element with `on_drag` captures the pointer: every movement until release
 goes to that element, whatever the pointer slides over, the way a slider on a web page
-works. Dragging off the panel and back on resumes where the pointer is. The handler
+works. Dragging off the panel does not stop the drag: the handler keeps getting where the pointer is. The handler
 receives two points, where the pointer is and where the button went down, both relative
 to the element. A control holds no value of its own. Its handler writes a
 [store](/docs/data/shared-stores/) or dispatches to a
@@ -60,7 +60,7 @@ Return a list of events from the handler:
 
 ### Read how far the pointer has moved
 
-Subtract the press point. This is what a knob does, and it needs no scale:
+Subtract the press point. It needs no scale. `<Knob>` works the same way, but measures the angle turned around its centre since the press:
 
 ```jsx
 <div on_drag={(p) => { dial.turn = p.x - p.press_x; }} />
@@ -89,8 +89,8 @@ from the store or service that owns it. A press changes what you see only once t
 owner has the new value.
 
 **`on_drag` fires on the press too.** A plain click with no movement still does
-something, so a control needs only one handler. Leave `on_drag` off buttons: a workspace
-switcher that answered a drag would switch to every workspace the pointer crossed.
+something, so a control needs only one handler. Leave `on_drag` off buttons: a button needs
+only `on_click`, which also fires on the press.
 
 **The position is not clamped.** `p.x` and `p.y` are negative above or left of the
 element, and larger than `width` or `height` beyond it.
@@ -98,15 +98,15 @@ element, and larger than `width` or `height` beyond it.
 **There is no speed and no per-movement delta.** The two points are the whole story, so
 the same gesture gives the same result however fast you made it.
 
-**A drag sends one event per distinct value.** Nothing is dispatched when a movement
+**A drag sends an event only when the value changes.** Nothing is dispatched when a movement
 produces the events that were just sent. A `step` keeps that number small.
 
 **A drag sends the newest position, not every position.** A slow program gets fewer
 positions. See [the rules for dispatch](/docs/data/dispatch/#rules).
 
 **Dragging works on X11 only for now.** On Wayland and macOS no movement is reported, so
-a slider still works as click-to-set, and a knob, which reads only the movement, does
-nothing there.
+a slider still works as click-to-set, and a knob, which reads only the movement, never
+turns there.
 
 **The block-level and topmost-element rules for clicks apply.** See
 [the rules for clicks](/docs/interaction/clicks/#rules). A screen reader cannot reach
@@ -118,7 +118,7 @@ nothing there.
 
 | form | type | what it does |
 |---|---|---|
-| function | `(p) => events \| undefined` | called on the press and on each movement; the list it returns, if any, is sent |
+| function | `(p) => events \| undefined` | called on the press and on each movement; the list it returns, if any, is sent. On a movement it is skipped if it repeats the last one sent in that drag |
 | array | a list of events | sent on the press; the same list is not sent again on movement |
 
 The pointer `p`, **relative to the element**, in CSS pixels:
@@ -133,11 +133,12 @@ The pointer `p`, **relative to the element**, in CSS pixels:
 ### Behaviour
 
 - **Before the first value.** The handler runs on the press, before any movement.
-- **When it updates.** The layout runs again when the handler wrote a store, or when the
-  program it dispatched to prints a new line. The drag keeps going to the element that
+- **When it updates.** The layout runs again when the handler changed a store, or when the
+  program it dispatched to prints a line that differs from its last one. The drag keeps going to the element that
   was pressed across those runs.
 - **On errors.** A handler that throws is logged once and that movement does nothing.
-- **On a reload.** Not checked: a reload in the middle of a drag.
+- **On a reload.** If the layout reloads in the middle of a drag, the drag does nothing
+  more until you release the button. A reload that fails leaves the drag going.
 
 ## Related
 

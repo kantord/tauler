@@ -50,7 +50,7 @@ fn data_row(columns: &[ColumnDef], row: &serde_json::Value, index: usize) -> Nod
 /// A data-driven table. Renders a header row followed by data rows with
 /// alternating `bg-card` / `bg-muted/30` backgrounds. Columns map a `key`
 /// (used to look up values in each row object) to a `label` (shown in the
-/// header). An optional `width` constrains the column.
+/// header). Columns share the width equally; a column's `width` is ignored.
 ///
 /// For full compositional control, use the `Table`, `TableHeader`, `TableBody`,
 /// `TableRow`, `TableHead`, and `TableCell` primitives from `@ui/table` instead.

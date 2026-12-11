@@ -73,8 +73,8 @@ function MuteButton() {
 
 ### Pass settings to the program
 
-Give `useService` a second argument. Tauler sends it to the program when it starts, and
-again when a value in it changes:
+Give `useService` a second argument. Tauler sends it to the program in the startup event.
+When a value in it changes, Tauler starts the program again with the new settings:
 
 ```jsx
 const [i3, dispatch] = useService("~/.cargo/bin/tauler-i3", {
@@ -117,8 +117,9 @@ the same key, the first call in the run keeps it.
 `output`, `dpi`, `screen_width` or `screen_height` is replaced. See
 [the startup event](/docs/data/programs/#the-startup-event).
 
-**Call `useService` on every run.** A run that does not call it stops the program, and
-the program's state is lost unless it saved it. Starting to dispatch to a program that
+**Call `useService` on every run.** A run that calls neither `useService` nor `useDispatch` for that `bin` stops the program, or
+restarts it as a plain stream if `useJSONStream` still names it. Either way, the program's
+state is lost unless it saved it. Starting to dispatch to a program that
 was only read restarts it once, for the same reason.
 
 **The dispatch rules apply.** A click is always sent, and a drag sends the newest
@@ -131,7 +132,7 @@ position. See [the rules for dispatch](/docs/data/dispatch/#rules).
 | argument | type | description |
 |---|---|---|
 | `bin` | string | The program to run: a path, a name on `PATH`, or a path starting `~/`. It is run with no arguments. |
-| `props` | object, optional | Settings for the program, as JSON. Sent in the startup event, and again when they change. Settings equal to the last ones sent are not sent again. |
+| `props` | object, optional | Settings for the program, as JSON. Sent in the startup event. When they change, Tauler starts the program again with the new ones. Equal settings change nothing. |
 
 Returns `[state, dispatch]`:
 
@@ -150,7 +151,8 @@ written as a component whose child is a function. It still works: every prop oth
   from the last one.
 - **On errors.** A line that is not JSON makes `state` `null` until the next line that
   is. When the program exits, Tauler starts it again within about half a second and
-  sends a new startup event. `state` stays as it was until the new program prints.
+  sends a new startup event. A program that keeps exiting within a second of starting
+  waits longer each time, up to 5 seconds. `state` stays as it was until the new program prints.
 - **On a reload.** Saving the layout file stops the program, clears `state` and starts
   the program again.
 

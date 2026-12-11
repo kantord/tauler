@@ -55,13 +55,13 @@ One JSON object per line:
 | `name` | the workspace name |
 | `focused` | `true` for the one workspace that has focus. At most one workspace in the whole session is focused, so a workspace that is visible on another screen reports `false`. |
 | `urgent` | the workspace's urgency flag |
-| `focused_windows` | window titles on the workspace, most recently focused first |
+| `focused_windows` | window titles on the workspace in i3's focus order: the last focused window comes first, then the rest of its container, then the other containers. Windows without a title are left out. |
 
 - The list holds the workspaces of the screen named in the startup event (see
   [Settings it reads](#settings-it-reads)). It follows the order in the i3 tree.
   Workspaces whose name starts with `__` are left out.
 - A line is written when i3 reports a workspace or window event (changes within 50 ms are
-  merged into one line), and at least once a second otherwise.
+  merged into one line), and about once a second otherwise.
 - If a refresh fails, that line is skipped and the next refresh tries again.
 
 ## Events it accepts
@@ -82,8 +82,10 @@ Tauler runs one `tauler-i3` for each `bin` path, however many panels or componen
 it, and the `output` in its startup event is always the primary screen. Moving the call
 into a panel on another screen does not change that. So the workspace list is that of
 the primary screen, and a layout cannot get a second screen's workspaces from this
-program. If the `output` in the event is empty, as it is on Wayland, the program lists
-the workspaces of every screen and writes no gaps.
+program. If the `output` in the event is empty, the program lists the workspaces of every
+screen and writes no gaps. On Wayland the first event is empty, because the compositor has
+not reported its screens yet. When it does, Tauler restarts the program with the primary
+screen's name, as on X11.
 
 ### Gaps
 
@@ -98,8 +100,7 @@ const [i3, dispatch] = useService("~/.cargo/bin/tauler-i3", {
 ```
 
 `gaps` is an object with `left`, `right`, `top` and `bottom`, in logical pixels. Every
-side is declared by the layout: a side you omit reserves nothing, and screens with no
-panel are set to zero. The values reach i3 unconverted; see
+side is declared by the layout: a side you omit reserves nothing. The values reach i3 unconverted; see
 [Screen layout](/docs/layout/#a-note-on-units) and
 [Doing it by hand](/docs/layout/#doing-it-by-hand).
 
@@ -113,7 +114,7 @@ it applies them again:
 When the focused workspace is on a different screen than the program's own, it sets all
 four sides to `0` instead.
 
-i3 can only set gaps on the workspace that has focus at that moment, so a workspace that was
+i3 can set gaps on the workspace that has focus or on every workspace, but not on the workspaces of one screen. `tauler-i3` sets the focused one, so a workspace that was
 unfocused when the gaps changed keeps its old gaps until it is next focused. See
 [Gaps only reach the focused workspace](/docs/layout/#gaps-only-reach-the-focused-workspace)
 for the effect and the static i3 config alternative.
@@ -138,13 +139,13 @@ from `RUST_LOG` and defaults to `info`.
 | situation | behaviour |
 |---|---|
 | No socket path can be found | The program logs an error and exits with status 1. |
-| i3 or sway restarts, or the socket goes away | The event connection is retried every second. Requests reconnect and retry once; each connection read and write times out after 5 seconds. |
+| i3 or sway restarts, or the socket goes away | The event connection is retried every second. Requests reconnect and retry once; each request read and write times out after 5 seconds. |
 | A refresh fails | The line is skipped and a warning is logged. |
-| Setting a gap fails | A warning is logged, and gaps are tried again on the next workspace event. |
+| Setting a gap fails | If i3 cannot be reached, a warning is logged. If i3 refuses the gaps, nothing is logged. Either way, gaps are tried again on the next workspace event. |
 | Stdin closes | The program exits with status 0. |
 
 If the program exits, whatever the status, Tauler starts it again within about half a
-second and sends it a new startup event. Until a restarted program writes its first line,
+second and sends it a new startup event. If it keeps exiting soon after it starts, the wait grows, up to 5 seconds. Until a restarted program writes its first line,
 the state keeps its last value.
 
 ## Related

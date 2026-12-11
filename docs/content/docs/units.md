@@ -1,6 +1,6 @@
 ---
 title: Units
-description: Declaring things outside Tauler — lights, themes, modes — and letting Tauler make the world match.
+description: Declaring things outside Tauler — window placement, lights, config files — and letting Tauler make the world match.
 ---
 
 A layout file usually describes what Tauler draws. A **Unit** lets it describe something else: which
@@ -10,7 +10,7 @@ You say what should be true. Tauler keeps looking at the world and does what it 
 ```jsx
 const WindowPlacement = unit({
   key: (a) => a.class,
-  value: (a) => a.workspaces,
+  value: (a) => a.workspace,
   reconciler: optativeSet({ observe: () => currentPlacement() }),
   updateOne: (a) => moveToWorkspace(a.class, a.workspace),
 })
@@ -26,7 +26,8 @@ export default function render() {
 ```
 
 Chromium now lives on workspace 1. Drag it somewhere else and it comes back. Open it after
-a reboot and it lands where you said.
+a reboot and it lands where you said. `currentPlacement` and `moveToWorkspace` stand for your
+own code: the [worked example](#worked-example-apps-on-the-right-workspace) below writes both with i3.
 
 `unit()` returns a component. Using it — `<WindowPlacement class="Chromium" workspace={1} />`
 — declares one **Item**: one thing that should be true, with one desired value. Items draw
@@ -38,9 +39,10 @@ nothing.
 Tauler match what it sees in the world against what you asked for.
 
 A key can be any JSON value: a string, a number, or an object or array, compared by its JSON.
+A string is compared as its plain text, so the string `"1"` and the number `1` are the same key.
 A Unit key is not checked the way a [`<D3Figure>` key](/docs/components/#d3figure) is.
 Whatever `JSON.stringify` does to the value is what Tauler compares, so `NaN` and `Infinity`
-become `null`, a `Date` becomes its date string, a `Map` or a `Set` becomes `{}`, and a
+become `null`, a `Date` becomes its ISO 8601 string, a `Map` or a `Set` becomes `{}`, and a
 function or `undefined` inside an object is left out. A key that `JSON.stringify` cannot
 write at all (`undefined`, a function, a `BigInt`, a cycle) leaves that Item out of the
 Sweep, with nothing logged.
@@ -49,8 +51,8 @@ Sweep, with nothing logged.
 Item needs an `update`. Return whatever you want to compare — a string, a number, an
 object.
 
-`observe` reports what the world actually holds, as an array of Items in the same shape you
-declare them. This is the only thing Tauler believes. A hook that says it succeeded proves
+`observe` reports what the world actually holds, as an array of objects your `key` and
+`value` can read, usually in the same shape you declare Items. This is the only thing Tauler believes. A hook that says it succeeded proves
 nothing. The next `observe` does.
 
 The hooks act. Each comes in two spellings and you pick one:
@@ -63,7 +65,8 @@ The hooks act. Each comes in two spellings and you pick one:
 
 The batch form is handed **all** the Items that need that transition, so a Unit that talks
 to an API can make one request for ten lights instead of ten requests. Items arrive in the
-order the layout declared them. `update`'s batch form gets `{item, old}` pairs, so you can
+order the layout declared them, except in `exit`: those Items are no longer in the layout,
+so they arrive in the order `observe` reported them. `update`'s batch form gets `{item, old}` pairs, so you can
 see what the world had before:
 
 ```jsx
@@ -75,17 +78,19 @@ and costs nothing.
 
 :::caution
 Defining both `enter` and `enterOne` is an error. So is writing a per-Item hook under the
-batch name — `enter: (light) => …` gets an array, and you'll be told so:
+batch name — `enter: (light) => …` gets an array, and as soon as it reads a property an array lacks, such as `light.entity`, you'll be told so:
 
 ```
-TypeError: `enter` receives an array of Items, not one Item. Did you mean `enterOne`?
+Error: `enter` receives an array of Items, not one Item. Did you mean `enterOne`?
 ```
 :::
 
 ## What a Sweep does
 
 One **Sweep** is: run `observe`, compare it against the Items the layout declared, call the
-hooks the comparison asks for.
+hooks the comparison asks for. A batch hook is called on every Sweep, with an empty array
+when no Item needs that transition, so check the length before you make a request. A
+per-Item hook runs only for Items that need it.
 
 | the world | the layout | hook |
 | --- | --- | --- |
@@ -94,7 +99,7 @@ hooks the comparison asks for.
 | present | not declared | `exit` |
 
 Sweeps run on their own thread, off the render loop. A hook that takes forty seconds makes
-its Unit converge late. It never drops a frame.
+every Unit converge late, because Units sweep one after another. It never drops a frame, with one exception: when the layout file reloads, Tauler waits for a Sweep in flight to finish first, and draws nothing new until it does.
 
 A Unit sweeps on a fixed interval. What the last Sweep did makes no difference to when the
 next one runs:
@@ -106,10 +111,14 @@ const WindowPlacement = unit({
 })
 ```
 
+All Units in a layout sweep together, one after another. After each Sweep they wait the
+shortest `refreshInterval` among them, so a Unit can be swept more often than its own
+interval says.
+
 That interval is how quickly a change made outside Tauler — you dragging the window
 somewhere else — gets undone. It is also your blast radius: a Unit that can never converge,
 because its hook is failing or because it declares `state: true` where the world says
-`"on"`, retries exactly this often and no faster. Short enough to feel immediate, long
+`"on"`, retries at this pace, with no backoff. Short enough to feel immediate, long
 enough not to hammer whatever `observe` talks to.
 
 :::caution
@@ -132,10 +141,10 @@ is being rendered. That is deliberate: a shell command during a render would blo
 for as long as the command takes. If you reach for `sh` outside a hook, you get
 `sh is not defined`.
 
-The practical consequence: your layout file is evaluated twice, in two runtimes. Anything
-at module top level runs once in each. Keep the expensive things inside hooks.
+The practical consequence: your layout file is evaluated in more than one runtime: two, or
+three if it has a `<D3Figure>`. Anything at module top level runs once in each. Keep the expensive things inside hooks.
 
-Units are a native-only feature. Nothing on this page applies to a browser-hosted layout.
+`unit()` is native-only. Nothing on this page applies to a browser-hosted layout.
 
 ## Worked example: apps on the right workspace
 
@@ -167,8 +176,11 @@ const WindowPlacement = unit({
         | map(select(.class != null))'`),
   }),
 
-  updateOne: (a) =>
-    sh`timeout 5 i3-msg '[class="^${a.class}$"] move --no-auto-back-and-forth to workspace number ${a.workspace}' >/dev/null`,
+  updateOne: (a) => {
+    // One string, so `sh` quotes it as one argument whatever the class holds.
+    const move = `[class="^${a.class}$"] move --no-auto-back-and-forth to workspace number ${a.workspace}`
+    sh`timeout 5 i3-msg ${move} >/dev/null`
+  },
 })
 ```
 
@@ -220,7 +232,7 @@ each. There is no prop inheritance and no context. The parent constructs the chi
 explicitly, which is why this is two ordinary functions rather than a feature.
 
 It also stays **one** Unit. Grouping is a spelling, not a scope, so a batch hook still gets
-every Item at once however the layout arranged them.
+every Item that needs its transition at once, however the layout arranged them.
 
 ## A Unit that talks to a network service
 
@@ -233,6 +245,7 @@ process on the machine, and it lands in shell history and logs. A curl config fi
 not:
 
 ```bash
+mkdir -p ~/.config/tauler
 install -m 600 /dev/null ~/.config/tauler/hass.curlrc
 cat >> ~/.config/tauler/hass.curlrc <<'EOF'
 header = "Authorization: Bearer YOUR_LONG_LIVED_TOKEN"
@@ -292,7 +305,7 @@ as an Item nobody declared.
 Note there is no `exit`. Dropping `<Light>` from the layout means Tauler stops managing that
 light, not that it turns it off. If you want it off, declare it off.
 
-That's true regardless of whether an `exit` hook is defined, because of how it would fire:
+Adding an `exit` hook would change that only some of the time, because of how it fires:
 `exit` only runs for an Item missing from a batch that is otherwise still present — a unit
 type with *zero* instances anywhere in the current render gets no batch at all, and nothing
 calls `observe()` for it to diff against. Concretely: `exit` fires when you drop *one of
@@ -353,9 +366,12 @@ with the path and the text just written.
 const KittyTheme = ConfigFile({
   path: '/home/you/.config/kitty/theme.conf',
   render: () => kittyConf({ background: '#1B1924', foreground: '#E9E4DA' }),
-  apply: () => sh`kitty @ set-colors --all /home/you/.config/kitty/theme.conf`,
+  apply: () =>
+    sh`for s in /tmp/kitty-*; do kitty @ --to unix:$s set-colors --all /home/you/.config/kitty/theme.conf; done`,
 })
 ```
+
+Tauler does not run inside kitty, so for this to work kitty needs remote control turned on (`allow_remote_control yes` and `listen_on unix:/tmp/kitty` in `kitty.conf`), and the command needs `--to` pointing at that socket. kitty adds its process ID to the socket name (`/tmp/kitty-1234`), so the command loops over every running kitty.
 
 `apply` does not run on a Sweep that changed nothing — only `enter` and `update` write,
 and only a write calls it. A target with nothing to signal, like rofi, just omits it.
@@ -365,7 +381,7 @@ and only a write calls it. A target with nothing to signal, like rofi, just omit
 file matches `render()`'s output whether or not `apply` afterward actually succeeded —
 without more, the next Sweep would see "content already matches" and call it converged.
 `ConfigFile` guards against that: right after `apply` returns without throwing, it writes
-a small marker next to `path` recording a hash of what was applied, and `observe` folds
+a small marker next to `path` recording a hash of what was applied, and `value` folds
 that marker into what counts as "matching." A missing or stale marker (because `apply`
 threw, or hasn't run yet) means the file's content matching `render()` is not enough —
 the diff still sees a mismatch, and `write`/`apply` run again next Sweep. This costs
@@ -376,7 +392,7 @@ nothing when `apply` isn't given: the marker is skipped entirely.
 `ConfigFile` is not a new Tauler primitive; it is `unit()`, `optativeSet`, `sh`, `read`,
 `exists` and `hash` — every one of them a builtin this page has already used or just met
 above — composed once so you do not have to compose them again for the next file. Its
-whole body:
+whole body, minus one line at the top that expands a leading `~/` in `path`:
 
 ```jsx
 function ConfigFile({ path, render, apply, mode }) {
@@ -414,7 +430,9 @@ A few things are worth pulling out:
 
 **There is no `write` builtin.** `sh`'s tagged template already quotes `${rendered}` as
 a single shell argument, so `printf '%s' ARG > PATH` writes it byte-for-byte — quotes,
-newlines and all — with what Tauler already ships.
+newlines and all — with what Tauler already ships. The whole text goes through as one
+command-line argument, so a file over about 128 KiB cannot be written this way: the system
+refuses an argument that long, and the hook throws.
 
 **The write goes to a temp file, then `mv`s into place.** `mv -f` within the same
 directory is a `rename(2)`, which is atomic — a reader that opens `path` mid-write always
@@ -443,19 +461,18 @@ doesn't already have.
 
 **A serialiser is not part of this.** `rasi()` — and `kittyConf()` above, which does not
 exist; write it the same way — is plain JavaScript from an object to one format's text.
-A different format wants different lines, and nothing about `ConfigFile` is generic
-across formats. That is a deliberate stopping point, not an unfinished corner.
+A different format wants different lines, so `ConfigFile` serialises nothing: it writes
+whatever text `render` returns, in any format. That is a deliberate stopping point, not an unfinished corner.
 
-`path` has to be absolute. `exists` and `read` are plain filesystem calls, and neither
-expands a leading `~` — the same limit `.rasi` itself has for `background-image` paths.
+`ConfigFile` expands a leading `~/` in `path` to your home directory. `exists` and `read`
+on their own are plain filesystem calls and expand no `~`, so give them an absolute path.
 
 **`ConfigFile` assumes it fully owns `path`'s content.** `observe` diffs the whole file
 against `render()`'s whole output; a target that rewrites or reformats the same file on its
 own — some apps normalize their config on load — will fight that diff, rewriting on every
 Sweep that catches the drift, and if the target folds its own state into that file (not just
 whitespace) each rewrite is data loss, not churn. If a target needs to own part of a file,
-give `ConfigFile` a *different* path the target's own format can `include` — the same split
-this page's own deployment uses for a target with a section it manages itself.
+give `ConfigFile` a *different* path the target's own format can `include`.
 
 **Dropping `<ConfigFile/>` from the layout has the same `exit` limit `<Light>` does, further
 in:** `key: () => path` gives every `ConfigFile()` exactly one possible Item, so its unit
@@ -473,8 +490,8 @@ units all want one `daemon-reload`. Each `ConfigFile` is its own independent Uni
 coalesces their `apply` calls by default: two files changing together can trigger the reload
 twice, back to back, in the same Sweep.
 
-Because `apply` is ordinary JavaScript closed over by `write` — never a serialized Item prop
-(ADR 0034) — the same closure can be passed to more than one `ConfigFile()` call, and it can
+Because `apply` is ordinary JavaScript closed over by `write`, never a serialized Item prop,
+the same closure can be passed to more than one `ConfigFile()` call, and it can
 hold state to skip a redundant second call:
 
 ```jsx
@@ -497,15 +514,17 @@ const Style = ConfigFile({ path: '~/.config/waybar/style.css', render: renderSty
 This is a throttle, not a debounce — there is no `setTimeout` in this runtime, so nothing can
 wait for things to go quiet and fire once afterward. What makes the leading-edge check enough
 here: a Sweep folds over every batch sequentially in one synchronous call, so `Config` and
-`Style` drifting together land their `updateOne` hooks microseconds apart *in that same
+`Style` drifting together land their `updateOne` hooks a few milliseconds apart *in that same
 Sweep*, and the second `sh` call is the one `throttledApply` skips. A change landing in a
-later Sweep (`refreshInterval` or more apart) is a separate event and always goes through.
+later Sweep is a separate event and goes through, as long as Sweeps are more than `waitMs`
+apart: true at the default 5000 ms `refreshInterval`, not if any Unit in the layout sweeps
+faster than 200 ms.
 
-**What this doesn't fix:** `Config` and `Style` can still have different `refreshInterval`s
-and drift out of sync with each other, so Waybar can reload once against a stale `style.css`
-and again later once it catches up — torn state between two independent Sweep cadences. The
-shared closure only removes the *redundant-signal* half of that problem, not the
-*out-of-order* half.
+**What this doesn't fix:** the reload fires right after the first file is written. The second
+file lands a few milliseconds later, and its reload is the one skipped, so a target that
+reloads in the background, as Waybar does on a signal, can still read the old second file.
+`Config` and `Style` never land on different Sweeps, though: `ConfigFile` takes no
+`refreshInterval`, and all Units sweep together.
 
 ## Driving a Unit from your layout
 
@@ -543,7 +562,7 @@ function DeskLight({ on }) {
   return (
     <>
       <Light entity="light.desk" state={on ? 'on' : 'off'} />
-      <button on_click={toggle}>desk</button>
+      <button on_click={() => { lights.desk = !lights.desk }}>desk</button>
     </>
   )
 }
@@ -554,11 +573,11 @@ function DeskLight({ on }) {
 Sweeps log at debug level:
 
 ```bash
-RUST_LOG=tauler::units=debug tauler
+RUST_LOG=info,tauler::units=debug tauler
 ```
 
-That gives you one line per Sweep with what entered, updated and exited, plus the exception
-from any hook that threw.
+That gives you one line per Sweep with how many Items entered, updated and exited, plus an
+error with the exception from any hook that threw.
 
 ## What survives a restart
 

@@ -6,7 +6,7 @@ template: article
 
 You want a clock on your bar. The layout only describes what the bar looks like, so it
 does not run `date` itself. You name a program that prints the time instead. The layout
-gets the latest line the program printed, and gets it again on every new line.
+gets the latest line the program printed, and gets it again each time that line changes.
 
 A program read this way is a **stream**. Here it is a shell loop that prints the time
 every second:
@@ -126,24 +126,26 @@ function RecentLogs() {
 ## Rules
 
 **Call a `use` function on every run, never inside a branch that sometimes does not
-run.** A run that does not name a program stops it. It starts from nothing when a later
-run names it again. For a program that holds state, such as
+run.** A run that does not name a program stops it. A later run that names it again starts a
+new program, and the value stays as it was until that program prints. For a program that holds state, such as
 [`tauler-notify`](/docs/data/tauler-notify/), that loses the state.
 
 **Keep `bin` and `script` the same from run to run.** Together they identify the
 program, so two components that name the same pair read one running program. A script
-built from a changing value is a new program on every change. Tauler stops the old one,
-and the new one starts with no value.
+built from a changing value is a new program on every change. Tauler stops the old one.
+A script it has not run before starts with no value; one it ran earlier shows its last
+value until it prints again.
 
 **Call the `use` functions inside the render function or a component.** A call at the
-top level of a file runs once, when the file loads. Later runs do not name the program,
-so Tauler stops it.
+top level of a file runs once, when the file loads, before any program runs. Tauler never
+starts that program, so the value stays empty.
 
-**Guard against the first run.** No line has arrived yet. `?? []` and `?.` cover the
-empty value (see Behaviour below).
+**Guard against the first run.** No line has arrived yet. `useJSONStream` returns `null`,
+which `?? []` and `?.` cover. `useStringStream` returns `""`, which `?? []` does not
+(see Behaviour below).
 
 **Print one value per line, and flush it.** Tauler reads lines. A program that buffers
-its output shows nothing until the buffer fills.
+its output shows nothing until the buffer fills or the program exits.
 
 **Do not expect a `use` function to remember.** They are not React's hooks: there is no
 state slot, no effect and no dependency array behind them. To keep a value between runs,
@@ -162,13 +164,13 @@ Returns the latest line the program printed, as a string without the line ending
 
 ### `useJSONStream(bin, script?)`
 
-The same arguments. Returns the latest line parsed as JSON. A `bin` that starts with
-`tauler:` reads a [stream Tauler provides](/docs/data/built-in-streams/) and takes no
+The same arguments. Returns the latest line parsed as JSON. The `bin`
+`tauler:outputs` reads a [stream Tauler provides](/docs/data/built-in-streams/) and takes no
 script.
 
 ### `tauler-accumulate -n <count>`
 
-A program that ships with Tauler (`cargo install tauler-accumulate`). It reads lines and,
+A separate program from the Tauler project (`cargo install tauler-accumulate`). It reads lines and,
 for each one, prints a JSON array of the last `count` lines, oldest first.
 
 - The array grows from the first line. It does not wait until it holds `count` values.
@@ -195,10 +197,13 @@ $ printf '0.41\n0.52\noops\n' | tauler-accumulate -n 2
   together, the layout sees the last.
 - **On errors.** A line that is not JSON makes `useJSONStream` return `null` until the
   next line that is. When the program exits, Tauler starts it again within about half a
-  second, and the value stays as it was until the new program prints. A restarted pipe
+  second. A program that keeps exiting within a second of starting waits longer each
+  time, up to 5 seconds. The value stays as it was until the new program prints. A restarted pipe
   through `tauler-accumulate` begins with an empty window.
-- **On a reload.** Saving the layout file stops every program, clears every value and
-  starts again from the first run.
+- **On a reload.** Saving a layout file that loads stops every program, clears every
+  value and starts again from the first run. A saved file that fails to load, or throws on its
+  first run, changes nothing: the old layout keeps running. An error that shows only once a
+  line arrives does not bring the old layout back.
 
 ## Related
 

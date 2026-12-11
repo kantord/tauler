@@ -70,16 +70,15 @@ pub(crate) fn clamp_scroll_top(scroll_top: f64, content_height: f64, viewport_he
 /// A vertical scrollbar: a track with a thumb whose position and size are derived
 /// from `scroll_top`, `content_height`, and `viewport_height` — the thumb sits at
 /// `scroll_top / content_height` down the track and spans `viewport_height /
-/// content_height` of it, floored at `MIN_THUMB_HEIGHT` so it never shrinks below a
-/// draggable size.
+/// content_height` of it, but never less than 20px, so it stays big enough to drag.
 ///
 /// `<ScrollArea>` renders one of these internally, so most layouts never reach for
 /// `<ScrollBar>` directly. Import it standalone when a scrollable region needs its
-/// indicator drawn somewhere other than where `<ScrollArea>` puts it — alongside the
-/// viewport rather than inside it, for instance.
+/// indicator drawn somewhere other than where `<ScrollArea>` puts it — to the left of
+/// the content rather than the right, for instance.
 ///
 /// It never remembers anything (ADR 0012): `scroll_top` is read every tick from
-/// whatever owns it, and `on_change` receives where a drag has moved the thumb to and
+/// whatever owns it, and `on_change` receives the `scroll_top` a drag has moved to and
 /// returns the intents to send. Omit `on_change` and the scrollbar still renders — a
 /// static indicator of `scroll_top`, not interactive.
 ///

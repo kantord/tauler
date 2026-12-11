@@ -25,6 +25,8 @@ static ICON_MAP: LazyLock<HashMap<String, String>> = LazyLock::new(|| {
 /// `name` uses the Nerd Fonts naming convention: `{family}-{icon}`,
 /// e.g. `md-home`, `fa-github`, `cod-terminal`.
 /// Full catalogue: <https://www.nerdfonts.com/cheat-sheet>
+/// (drop the `nf-` prefix it shows: `nf-md-home` is `md-home`).
+/// Names newer than Nerd Fonts 3.4.0 are not known.
 ///
 /// Unknown names render as `?`.
 ///

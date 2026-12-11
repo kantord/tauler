@@ -88,8 +88,9 @@ const sounds = useDispatch("~/.config/tauler/bin/sounds");
 
 ### Send a value that follows the pointer
 
-A function handler builds the event when the pointer arrives. A drag has no browser
-analogue, so this one dispatches to a program that sets a light level. See
+A function handler builds the event from the pointer, on the press and again as the
+pointer moves until you release. Opening a URL has no use for a drag, so this one dispatches to a
+program that sets a light level. See
 [Build a control that drags](/docs/interaction/drags/):
 
 ```jsx
@@ -115,9 +116,10 @@ did. Show the result by reading the program's next line.
 the order the clicks happened for that program.
 
 **A drag is throttled per program.** Tauler sends one drag event at a time and holds only
-the newest position behind it. It sends the held position when the program prints a line
-or 40 milliseconds pass, whichever comes first, so a program that prints nothing gets at
-most about 25 events a second. The positions in between are dropped, not queued.
+the newest position behind it. It sends the held position when the program prints a line,
+or once 40 milliseconds have passed without one, so a program that prints nothing gets at
+most about 25 events a second. When the pointer stops and the program stays silent, the
+last position can take up to about half a second to arrive. The positions in between are dropped, not queued.
 
 **An event for a program no run has named is dropped.** Tauler logs it and still sends
 the other events of the same handler.
@@ -129,7 +131,7 @@ the other events of the same handler.
 | argument | type | description |
 |---|---|---|
 | `bin` | string | The program to run: a path, a name on `PATH`, or a path starting `~/`. It is run with no arguments, so it cannot take a script. |
-| `props` | object, optional | Settings for the program. Tauler includes them in the startup event and sends that event again when they change. See [Pass settings to the program](/docs/data/services/#pass-settings-to-the-program). |
+| `props` | object, optional | Settings for the program. Tauler includes them in the startup event. When they change, Tauler starts the program again with the new ones. See [Pass settings to the program](/docs/data/services/#pass-settings-to-the-program). |
 
 Returns an object on which every property is a function. `dispatch.name(data?)` returns
 an event addressed to `bin`: its `type` is the property name, and the keys of `data` sit
