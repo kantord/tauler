@@ -40,16 +40,16 @@ usual `{cond && <div/>}` idiom works.
 
 ## Which tags exist
 
-Every HTML tag is accepted. What differs between them is the **preset** — the styling a tag
+Every HTML tag except `<svg>` is accepted. What differs between them is the **preset** — the styling a tag
 carries from its name alone:
 
 | tags | what the preset gives them |
 |---|---|
 | `div`, `section`, `nav`, `article`, `header`, `footer`, `main` | `display: block` |
-| `p`, `blockquote`, `figure` | block, plus vertical margins |
+| `p`, `blockquote`, `figure` | block, plus vertical margins; `blockquote` and `figure` also get 40px side margins |
 | `h1`–`h6` | block, bold, sized by level |
-| `ul`, `ol`, `li`, `dl`, `dd` | block, with list indentation |
-| `hr` | block, a 1px border, auto side margins |
+| `ul`, `ol`, `li`, `dl`, `dd` | block; `ul`, `ol` and `dd` are indented 40px |
+| `hr` | block, auto side margins, a 1px border width but no border style, so no line shows until you add one (`border-solid`) |
 | `b`, `strong` | bold |
 | `i`, `em`, `cite` | italic |
 | `code`, `kbd`, `samp`, `pre` | monospace |
@@ -59,20 +59,22 @@ carries from its name alone:
 | `img` | image — `src` is **required** |
 | `br` | a line break |
 
-The presets are Chromium's, so anything you know about default HTML rendering holds. A tag
+The presets are Chromium's, so most of what you know about default HTML rendering holds;
+`hr`, `fieldset` (a border width but no border style, so no border shows), `li` (a plain block, so no bullet or number), the table tags, and links and form controls such as `<a>` and `<button>` (no preset, so plain inline, with no underline or button box) are the exceptions. A tag
 nothing has ever heard of is inline, which is also what a browser does.
 
 `<style>`, `<script>`, `<head>`, `<meta>` and `<link>` are dropped along with their
-contents — a `<style>` body would otherwise render as visible text.
+contents.
 
 ### Not supported
 
-- **Inline `<svg>`** is a parse error. To draw from data, use a
+- **Inline `<svg>`** is an error. To draw from data, use a
   [`<D3Figure>`](/docs/components/#d3figure). A fixed SVG goes in a `data:` URI instead:
   `<img src="data:image/svg+xml,<svg …>" />`
-- **`display: table`** does not exist, so `<table>`, `<tr>` and `<td>` lay out as plain
-  blocks. Use flex or grid for columns.
-- **Nesting deeper than 32 elements** is a parse error rather than a crash. No real layout
+- **`<table>`, `<tr>` and `<td>`** have no preset, so they are inline and their cells run
+  together on one line. Use flex or grid for columns, or set `display: table`,
+  `table-row` and `table-cell` yourself in `style` (there are no `table` classes).
+- **Nesting deeper than 32 elements** is an error rather than a crash. No real layout
   comes close.
 
 ## Styling: `class` and `style`
@@ -85,8 +87,9 @@ contents — a `<style>` body would otherwise render as visible text.
 
 Utilities neither Tauler's theme layer nor the renderer recognizes pass straight through,
 so an unknown class is inert rather than an error. Theme tokens — `bg-card`,
-`text-muted-foreground`, `border-border`, `rounded-lg` — are substituted for the values in
-the active theme before rendering. See [Themes](/docs/themes/) for the names and for how
+`text-muted-foreground`, `border-border` — are substituted for the values in the active
+theme before rendering. `rounded-lg` and the other radius sizes are tokens only in a theme
+that defines them; in any other theme they are plain Tailwind. See [Themes](/docs/themes/) for the names and for how
 to choose or write a theme.
 
 **`style` takes an object, not a CSS string.** That is what lets a value be computed per
@@ -99,8 +102,8 @@ tick:
 />
 ```
 
-Property names are camelCase (`backgroundColor`, `maxWidth`), and a bare number means
-logical pixels. `style` wins over `class`, and `class` wins over the tag's preset — the
+Property names are camelCase (`backgroundColor`, `maxWidth`), and a bare number on a length (`width`, `padding`, `fontSize`) means
+logical pixels; unitless properties such as `opacity` and `flexGrow` keep the plain number. `style` wins over `class`, and `class` wins over the tag's preset — the
 same order CSS uses.
 
 ## Fonts
@@ -121,7 +124,7 @@ fonts:
 ```
 
 An entry is either a family name — resolved through fontconfig the same way `primary`
-is — or a `path:` to one exact file, for a font that isn't installed system-wide.
+is — or a `path:` to one exact file, for a font that isn't installed system-wide. A `path:` font goes by the family name stored in the file, not by its file name.
 
 Reach an extra font with a Tailwind-style arbitrary class, `font-[Name]`. Spaces in a
 multi-word family become underscores:
@@ -151,16 +154,18 @@ fonts:
 <h2 class="font-heading">DISK</h2>
 ```
 
-`font-heading` resolves to `font-[Lora]` at render time — but only because you
-registered `"Lora"` above, via `fonts.primary` or `fonts.extra`. A role the active
+`font-heading` resolves to `font-[Lora]` at render time, and draws in Lora because you
+registered `"Lora"` above, in `fonts.extra`. On a system without fontconfig, such as
+macOS, every installed font is registered already. A role the active
 theme doesn't define passes through unchanged. This includes `font-sans`, `font-serif`,
-and `font-mono`. A theme may claim those keys to override the generic fonts. If it
-doesn't, they still resolve through takumi's built-in font handling, exactly as before
-— with no special-casing.
+and `font-mono`. A theme may define `sans`, `serif` or `mono` in its `fonts:` map to override them. If it
+doesn't, `font-sans` draws in `fonts.primary` (or the sans-serif font fontconfig picks)
+and `font-mono` in the monospace font fontconfig picks. Tauler picks no serif font, so
+`font-serif` falls back to another font unless a theme defines `serif`.
 
 ### Measure text: `measureText`
 
-`measureText(text, { family, size, weight, style })` returns how wide Tauler draws `text`,
+`measureText(text, { family, size, weight, style })` measures how wide Tauler draws `text`,
 in logical pixels. Use it to size a margin to its widest label, to drop labels that would
 overlap, or to shorten a label that does not fit:
 
@@ -201,9 +206,9 @@ desktop uses.
 ## Clicks
 
 `on_click` goes on the element you want clickable, and only fires on elements that have a
-box of their own — a `<div>`, or anything that is a flex or grid item. A `<span>` inside a
-run of text has no box, so a handler there never fires; the first click logs a warning
-naming the element. See [Do something on a click](/docs/interaction/clicks/#rules).
+box of their own — a block-level element such as a `<div>`, an `inline-block` element, or anything that is a flex or grid item. A `<span>` inside a
+run of text has no box, so a handler there never fires; the first click on the surface logs a
+warning naming the element. See [Do something on a click](/docs/interaction/clicks/#rules).
 
 ## Coming from `container` / `text` / `tw`
 

@@ -97,7 +97,7 @@ Notifications expire on the timeout the client requests:
 
 - A client that asks for the server default (`-1`) gets 5 seconds.
 - A timeout of `0` means the notification never expires.
-- Any other value is taken as milliseconds.
+- A positive value is taken as milliseconds.
 
 When one expires it is removed from the list and `NotificationClosed` is emitted with
 reason 1 (expired). A client that calls `CloseNotification` gets reason 3 (closed).

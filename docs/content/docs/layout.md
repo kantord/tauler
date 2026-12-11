@@ -98,24 +98,24 @@ thickness is whatever a wrapper's own CSS already says, not a number restated be
 
 Design one wrapper as if it fully surrounded the workspace area — border, padding,
 rounded corners, whatever a frame needs — with `<Contents/>` marking where that area is.
-`<Contents/>` is a real, ordinary `<div>`; nothing about it needs to be invisible,
-because nothing ever paints over it either way — Tauler never places a panel there, so
-whatever `<Contents/>` itself would have looked like never reaches the screen.
+`<Contents/>` is a real, ordinary `<div>`, and it is painted. The frame sits behind real
+windows, so a tiled window always covers it, but its background shows through the gaps
+between windows and on an empty workspace.
 `<Workspaces>` renders the wrapper once to find out where `<Contents/>` actually landed,
-then turns whichever edges it doesn't already touch into real `<panel>`s: a `p-3`
-wrapper gets four 12px frame panels and a matching 12px gap on every side; a wrapper
-with no border at all gets no panels and reserves nothing.
+then shows the whole wrapper as one `<panel>` and reserves a gap on every edge
+`<Contents/>` doesn't already touch: a `p-3` wrapper reserves a 12px gap on every side; a
+wrapper with no border at all reserves nothing, though its panel still shows behind the
+windows.
 
-Each frame panel shows its own strip of the *same* wrapper, so a rounded corner or a
-shadow that spans two edges paints as one continuous design rather than four
-independently-drawn pieces that happen to line up.
+Because the whole wrapper is one panel, a rounded corner or a shadow that spans two edges
+paints as one continuous design.
 
 Usable once, as the last child of `<I3Layout>` — it takes whatever rectangle is left
-after every `<Panel>` before it, the same way an unanchored `<Panel>` would, except it
-frames that rectangle instead of covering it. A repeated or misplaced `<Workspaces>`
-degrades the same way an unknown `<Panel>` anchor does: only the last one declared is
-used, nothing crashes — but Tauler's own log gets a warning either way, since this one
-is a constraint rather than a typo tolerance.
+after every `<Panel>`, the same way an unanchored `<Panel>` would, and also reserves the
+frame's edges so i3 tiles windows inside it. A repeated or misplaced `<Workspaces>`
+does not crash anything: only the last one declared is used. Unlike an unknown `<Panel>`
+anchor, which is silent, it also logs a warning in Tauler's own log, since this one is a
+constraint rather than a typo tolerance.
 
 ## Doing it by hand
 
@@ -132,9 +132,9 @@ correspond to any panel, say. An omitted side reserves nothing.
 
 ## Gaps only reach the focused workspace
 
-i3 has no "set this gap on every workspace on this screen" command — only
-`gaps <side> current set <px>`, which always targets whichever workspace is
-focused *right now*. So when the gaps change (a screen is plugged in, a
+i3 has no "set this gap on every workspace on this screen" command. Its `gaps`
+command targets either every workspace on every screen (`all`) or only the one
+focused *right now* (`current`), and Tauler uses `current`. So when the gaps change (a screen is plugged in, a
 layout reloads, Tauler restarts), only the currently-focused workspace is
 corrected immediately.
 
@@ -148,11 +148,12 @@ created, without waiting on a focus event, set it once with i3's own static
 config directive instead:
 
 ```
-workspace 3 gaps inner 12
+workspace 3 gaps left 272
 ```
 
 That reserves space immediately, with no round-trip through Tauler or i3's
-IPC at all.
+IPC at all. Name the edge — `top`, `bottom`, `left` or `right`. `inner` spaces windows
+apart and pads every edge by the same amount, so it cannot reserve one side.
 
 ## A note on units
 
@@ -160,7 +161,7 @@ Every length here is a **logical** pixel, the same unit as `width` and `height` 
 `<panel>`, and the values reach i3 unconverted.
 
 That is not an oversight. i3's `cmd_gaps` begins with `logical_px(atoi(value))`, and
-`logical_px` is `ceil(dpi/96 × value)` above a 1.25 DPI threshold and the identity below
+`logical_px` is `ceil(dpi/96 × value)` when dpi/96 is 1.25 or more (120 DPI and up) and the identity below
 (`libi3/dpi.c`). i3's gap unit *is* the logical pixel, so scaling on the way in would only
 have to be undone on the way out — with different rounding. There is no physical-pixel
 path: i3's grammar accepts a trailing `px` keyword, but it is discarded, and `cmd_gaps`

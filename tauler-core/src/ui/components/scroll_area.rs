@@ -43,19 +43,19 @@ fn content_translate(clamped_scroll_top: f64) -> Option<Map<String, Value>> {
 /// A scrollable viewport: clips `children` to its box and translates them up by
 /// `scroll_top`, with a `<ScrollBar>` rendered alongside as the draggable indicator.
 /// `content_height` and `viewport_height` describe the content's full height and the
-/// visible window into it — the same terms `<ScrollBar>` uses, since the two share
-/// `clamp_scroll_top` so their notions of the valid range can't drift apart.
+/// visible window into it — the same terms `<ScrollBar>` uses, and both keep
+/// `scroll_top` within 0 to `content_height - viewport_height`.
 ///
 /// It never remembers anything (ADR 0012): `scroll_top` is read every tick from
 /// whatever owns it, and `on_change` (wired through to the composed scrollbar's
-/// thumb) receives where a drag has moved it and returns the intents to send.
+/// thumb) receives the `scroll_top` a drag has moved to and returns the intents to send.
 ///
 /// ```jsx
-/// const [logs, dispatch] = useService("~/.cargo/bin/tauler-logs");
+/// const [logs, dispatch] = useService("~/bin/my-log-service");
 ///
 /// <ScrollArea
 ///   scroll_top={logs?.scroll_top ?? 0}
-///   content_height={logs?.lines?.length * 18 ?? 0}
+///   content_height={(logs?.lines?.length ?? 0) * 18}
 ///   viewport_height={120}
 ///   on_change={top => dispatch.setScrollTop({ top })}
 ///   class="h-[120px] w-[240px]"
@@ -77,12 +77,23 @@ fn content_translate(clamped_scroll_top: f64) -> Option<Map<String, Value>> {
 /// # JSX
 /// ```jsx
 /// <ScrollArea
-///   scroll_top={40}
-///   content_height={300}
+///   scroll_top={30}
+///   content_height={150}
 ///   viewport_height={120}
 ///   class="h-[120px] w-[240px]"
 /// >
-///   <span class="text-[11px]">a lot of content…</span>
+///   <div class="flex flex-col text-[11px] text-foreground">
+///     <span>line 1</span>
+///     <span>line 2</span>
+///     <span>line 3</span>
+///     <span>line 4</span>
+///     <span>line 5</span>
+///     <span>line 6</span>
+///     <span>line 7</span>
+///     <span>line 8</span>
+///     <span>line 9</span>
+///     <span>line 10</span>
+///   </div>
 /// </ScrollArea>
 /// ```
 ///

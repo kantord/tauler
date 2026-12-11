@@ -10,7 +10,7 @@ Your layout is one file at `~/.config/tauler/layout.op.mdx`. It is an ES module,
 export default function render() {
   return (
     <root>
-      <panel anchor="left" width={272} height={ctx.screen_height}>
+      <panel id="sidebar" anchor="left" width={272} height={ctx.screen_height}>
         <div class="flex flex-col h-full w-full px-4 py-4">
           <span class="text-[18px] text-foreground">hello</span>
         </div>
@@ -21,11 +21,13 @@ export default function render() {
 ```
 
 A file that ends in a bare `<root>` expression instead of exporting a function will not
-load — it fails with a type error about `undefined` not being a function.
+load — it fails with an error about converting `undefined` into a function.
 
 The file is watched and hot-reloaded. On reload every subprocess is restarted and all
 stream values are cleared, so a reload is a cold start, not a refresh. A
-[store](/docs/data/shared-stores/) keeps its value.
+[store](/docs/data/shared-stores/) keeps its value, as long as the new layout still
+declares it under the same name in the same file. A store you rename, move to another
+file, or drop loses its value.
 
 Components are plain JS functions that take props and return a tree. There is nothing to
 register: JSX handles `<Card />` as a function call already.
@@ -59,7 +61,7 @@ export default function render() {
 ```
 
 Everything about *what* Tauler draws lives in the layout file's body, never its
-frontmatter — the same distinction a `_layout.jsx` vs `config.yaml` split used to make
+frontmatter — the same distinction a `layout.jsx` vs `config.yaml` split used to make
 across two files now lives inside one.
 
 A `layout.op.mdx` with no frontmatter block at all is valid — it just means the shipped
@@ -68,7 +70,9 @@ theme choices are on the [Themes](/docs/themes/) page.
 
 Despite the extension, nothing here parses markdown into content — everything after the
 closing `---` line is ordinary JSX, passed through exactly as written. A bare heading or
-paragraph at flow position is a JS syntax error, not content: markdown syntax is only
+paragraph at flow position is not valid JavaScript, and Tauler does not report it as a
+syntax error: the layout fails to load with an error about converting `undefined` into a
+function or an error that a word is not defined, or the text is silently dropped. Markdown syntax is only
 safe inside a comment, where it's just text nobody renders. You can still *write* it in
 markdown format there, for a person reading the file — headings, bold, lists all work as
 markdown once you're reading the comment as markdown, Tauler just never converts it to
@@ -88,24 +92,26 @@ still works, and is checked when `layout.op.mdx` doesn't exist. New setups shoul
 
 ## `ctx`
 
-`ctx` is a global object Tauler sets before each run of the layout. It is read-only.
+`ctx` is a global object Tauler sets when it loads the layout. Treat it as read-only. It
+keeps those values until the layout reloads: a screen that changes size after that does
+not change `ctx`, so save the layout file to pick up the new size.
 
 | field | description |
 |---|---|
 | `ctx.screen_width` | primary screen width in logical pixels |
 | `ctx.screen_height` | primary screen height in logical pixels |
-| `ctx.output` | the name of the primary screen |
-| `ctx.dpi` | display DPI |
+| `ctx.output` | the name of the primary screen; always `"wayland"` on Wayland |
+| `ctx.dpi` | display DPI; always 96 on Wayland |
 | `ctx.theme` | the active theme: `{ name, mode, colors }` — see [Colours as values](/docs/themes/#colours-as-values), and `themeColor` for a colour at an alpha |
 
-For every connected screen, not only the primary one, read
+On X11, for every screen that is switched on, not only the primary one, read
 [`tauler:outputs`](/docs/data/built-in-streams/). [Backends](/docs/backends/) says where
 each display server takes these values from.
 
 ## Nodes
 
 Layout nodes describe content and get rasterized. **They are HTML elements** — `div`,
-`span`, `p`, `img` — and text is any bare value you write in the tree:
+`span`, `p`, `img` — and text is any string or number you write in the tree:
 
 ```jsx
 <div class="flex flex-col px-3 py-2">
@@ -117,34 +123,37 @@ Layout nodes describe content and get rasterized. **They are HTML elements** —
 [Elements and styling](/docs/elements/) covers which tags exist, what each one's
 default styling is, and how `class` and `style` apply.
 
-Shell nodes describe structure and never reach the rasterizer. They are the only
-lowercase tags that are not HTML:
+Shell nodes describe structure and never reach the rasterizer. Apart from the long-hand
+`<surface>` spelling below, they are the only lowercase tags a desktop layout uses that
+are not HTML:
 
 | node | description |
 |---|---|
 | `root` | mandatory top-level node; contains `panel` and `wallpaper` nodes |
-| `panel` | one desktop surface — an X11 window or a Wayland layer surface |
-| `wallpaper` | paints its subtree into the desktop background of one screen |
+| `panel` | one desktop surface — an X11 window, a Wayland layer surface or a macOS window |
+| `wallpaper` | paints its content into the desktop background of one screen |
 
-Both surface kinds parse into the same shape; only the destination of the finished pixels
-differs. `<surface type="panel">` and `<surface type="wallpaper">` are accepted long-hand
+Both surface kinds take the same content. A wallpaper has no geometry props, and its
+finished pixels go to the desktop background instead of a window. Each draws only its first child and drops the rest, so wrap the content in one
+element. `<surface type="panel">` and `<surface type="wallpaper">` are accepted long-hand
 spellings. A bare `<surface>` names no kind and is a parse error.
 
 ## `<panel>` props
 
 | prop | type | description |
 |---|---|---|
+| `id` | string | surface id; **required** — without it the whole root fails to parse |
 | `anchor` | `"left" \| "right" \| "top" \| "bottom"` | stick to this screen edge; omit for a free-floating panel |
-| `width` | number | width in logical pixels |
-| `height` | number | height in logical pixels |
-| `x` | number | x position, ignored when `anchor` is set |
-| `y` | number | y position, ignored when `anchor` is set |
+| `width` | number | width in logical pixels, a whole number; **required** |
+| `height` | number | height in logical pixels, a whole number; **required** |
+| `x` | number | x position, ignored when `anchor` is set and on Wayland |
+| `y` | number | y position, ignored when `anchor` is set and on Wayland |
 | `above` | boolean | stack above other windows, for overlays like notifications |
 | `output` | string | X11: RandR output name, e.g. `"DP-2"`; omit for the primary screen. Wayland: the compositor's screen name; omit for the primary screen, the leftmost one. macOS: Tauler sees only the primary display, and a name other than `ctx.output` removes the panel. See [Backends](/docs/backends/) |
 
 `anchor` *places* a panel. Whether it also reserves space depends on the display server:
 
-- **X11:** no. A window manager will happily tile other windows underneath. Reserving space
+- **X11:** no. A window manager will happily tile other windows over it. Reserving space
   is a separate decision; on i3, `<I3Layout>` makes it. See [Screen layout](/docs/layout/).
 - **Wayland:** yes. The compositor keeps other windows clear of an anchored panel.
 - **macOS:** no. Reserve space in AeroSpace's own configuration; see [macOS](/docs/macos/).
@@ -158,9 +167,10 @@ spellings. A bare `<surface>` names no kind and is a parse error.
 | `id` | string | surface id; **required** — without it the whole root fails to parse |
 | `output` | string | X11: RandR output name, e.g. `"DP-2"`; omit for the primary screen. Wayland: the compositor's screen name; omit for the primary screen, the leftmost one. macOS: only the primary display; any other name removes the wallpaper |
 
-A wallpaper has no geometry props. It always covers its screen exactly, and its subtree is
-laid out against those dimensions. It reserves nothing and receives no clicks. On X11 it is
-pixels painted into the root background; on macOS it is a window pinned below all others.
+A wallpaper has no geometry props. It takes the size of its screen, and its subtree is
+laid out against those dimensions. It reserves nothing. On X11 it is pixels painted into the root
+background. On Linux it takes no clicks. On macOS it is a window pinned below all others,
+so a click on it does reach its handlers.
 
 ```jsx
 <root>
@@ -175,18 +185,17 @@ pixels painted into the root background; on macOS it is a window pinned below al
 
 Everything a wallpaper does is ordinary layout. Scaling or cropping a photo is `<img>`
 plus `object-fit`; a solid colour or gradient is a `<div>` with a background. There
-is no wallpaper-specific fitting, tiling or colour handling, and none is planned.
+is no wallpaper-specific fitting, tiling or colour handling.
 
-**An `<img>` file must be a PNG.** The renderer is built with only PNG and ICO decoding
-enabled, so a JPEG decodes to nothing — and a file that cannot be decoded is
-indistinguishable from one that is not there, so the symptom is a surface that renders
-empty with nothing in the log.
+**An `<img>` file must be a PNG, JPEG, WebP, GIF or SVG.** Any other format decodes to
+nothing — and a file that cannot be decoded is indistinguishable from one that is not
+there, so the symptom is an `<img>` that draws nothing, with nothing in the log.
 
 Wallpapers work on X11, macOS and Wayland. On Wayland the wallpaper is a surface on the
 compositor's background layer, so the compositor must implement `wlr-layer-shell` (Sway,
-Hyprland and river do). It lands on the screen its `output` prop names. A fractional pixel
+Hyprland and river do). It lands on the screen its `output` prop names; a name that no screen has removes it without an error. A fractional pixel
 scale is exact when the compositor has `wp_viewporter` (Sway, Hyprland and river do);
-otherwise it is rounded to a whole number. See [Backends](/docs/backends/).
+otherwise it is rounded to a whole number, and the wallpaper comes out too small or too large for its screen instead of covering it exactly. See [Backends](/docs/backends/).
 
 ## Seeing through a panel
 
@@ -215,13 +224,12 @@ than a file to read, so no file on disk can shadow it (see
 Two things about that snippet are load-bearing:
 
 **Use an `<img>` node, not `backgroundImage: url(tauler:root-bg)`.** Both work, but the
-background-image path redoes per-pixel setup that does not depend on the pixel, and a
-full-height panel costs around 19ms per render against a ~6ms floor. The `<img>` node
-hoists that work and costs about 5ms.
+background-image path is much slower: on a full-height panel it adds several times as
+much to each render as an `<img>` node does.
 
-**Keep the overlaying content `position: relative`, not `absolute`.** One out-of-flow
-sibling still paints above the image and avoids a family of layout bugs that appear with
-several absolutely-positioned siblings.
+**Keep the overlaying content `position: relative`, not `absolute`.** Relative content
+placed after the image paints above it, and the image stays the only absolutely-positioned sibling:
+older versions of Tauler blanked the whole subtree when two or more siblings were absolutely positioned.
 
 The pixels come from Tauler's own `<wallpaper>` node, matched by screen. A wallpaper set
 by another program — `feh`, `xwallpaper` — is not visible here. A panel on a screen with

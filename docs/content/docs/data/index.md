@@ -8,14 +8,16 @@ the volume, whether a drawer is open) is a value the layout reads from somewhere
 
 ## The model
 
-A layout is a function. Tauler runs it again whenever a value it reads changes, draws
-what it returns, and keeps nothing in between. A variable you set during one run is gone
-in the next. Other pages call one run a tick.
+A layout is a function. Tauler runs it again whenever a value it reads changes, and draws
+what it returns. A variable declared inside the function starts over on every run. One
+declared at the top of the file lasts until the file reloads, but changing it causes no
+run, so do not keep state in it. Other pages call one run a tick.
 
 So state lives in one of two places:
 
-- **In another program.** Tauler runs the program for you and passes lines of JSON between
-  it and the layout, the way a web page and a worker pass `postMessage` data. The program
+- **In another program.** Tauler runs the program for you and passes lines between it and
+  the layout, the way a web page and a worker pass `postMessage` data. The program prints
+  lines of text or JSON, and receives events as lines of JSON. The program
   can be a shell loop, a script in any language, or one that ships with Tauler.
 - **In the layout.** You declare an object that Tauler keeps for you between runs.
 
@@ -32,7 +34,7 @@ Each name, once:
 
 - A **subprocess** is a program Tauler runs for a layout.
 - A **stream** is a subprocess you read. Its value is the latest line it printed. Tauler
-  also provides [streams of its own](/docs/data/built-in-streams/).
+  also provides [one stream of its own](/docs/data/built-in-streams/), the connected screens.
 - An **event** is an object with a `type`, such as `{ type: "open", url }`. To
   **dispatch** it is to send it to a subprocess, which receives it as one line of JSON.
 - A **service** is a subprocess you read and dispatch to. It holds state for you, outside
@@ -40,7 +42,8 @@ Each name, once:
   `const [state, dispatch] = useReducer(...)`, with the reducer in another program.
 - A **store** is state the layout owns. A [shared store](/docs/data/shared-stores/) is
   declared at the top level of a file. A [local store](/docs/data/local-stores/) is
-  declared inside a component, and each place the component is written gets its own.
+  declared inside a component, and each place the component is written gets its own. When
+  one component writes it more than once, give each a `key`.
 
 ## Choose one
 
@@ -58,15 +61,15 @@ Each name, once:
 
 ## The one rule
 
-**A layout keeps nothing between runs.** The rest follows from it:
+**A plain variable declared inside the render function does not last between runs.** The rest follows from it:
 
 - The `use` functions are not React's hooks. There are no per-component state slots, no
-  effects and no dependency arrays. Each call says "this run reads that program" and
-  returns its latest value.
+  effects and no dependency arrays. Each call says "this run uses that program", and a
+  call that reads returns the program's latest value.
 - A program is started when a run asks for it and stopped when a run no longer does, so
   the calls must not come and go. See
   [the rule on the streams page](/docs/data/streams/#rules).
-- Every value is read at the top of the render function, so it is in scope everywhere
+- Read every value at the top of the render function, so it is in scope everywhere
   below. Two parts of the tree share a value by reading the same variable.
 - What must be remembered goes in a store or in a program.
 
@@ -75,5 +78,5 @@ Each name, once:
 - [Do something on a click](/docs/interaction/clicks/): handlers are where events are
   dispatched and stores are written.
 - [The layout file](/docs/layout-file/#ctx): `ctx`, the screen size and theme Tauler
-  passes to every run.
+  sets when the layout loads.
 - [Screenshots](/docs/develop/screenshots/): streams do not run in a screenshot.

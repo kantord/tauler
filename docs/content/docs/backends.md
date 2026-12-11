@@ -4,7 +4,8 @@ description: How panels, wallpapers, scaling and reserved space behave on X11, W
 ---
 
 Tauler draws the same layout on every backend. What differs is how a panel becomes a window,
-which `<wallpaper>` works, and whether anything keeps other windows out of a panel's way.
+which `<wallpaper>` works, whether anything keeps other windows out of a panel's way, and where
+the scale comes from.
 [Running Tauler](/docs/running/#which-display-server-it-uses) says how the backend is picked.
 
 | | X11 | Wayland | macOS |
@@ -20,8 +21,9 @@ which `<wallpaper>` works, and whether anything keeps other windows out of a pan
 so a panel sits exactly where the layout puts it. It also means a panel does not appear in
 `i3-msg -t get_tree`; only the X server knows where it is.
 
-**`above` picks the stacking.** A panel with `above` is raised over other windows. Without
-it, the panel is lowered beneath them.
+**`above` picks the stacking.** A panel with `above` is raised over other windows when Tauler
+creates it. Without it, the panel is lowered beneath them. Tauler does not restack the panel
+afterwards, so a window raised later can cover a panel with `above`.
 
 **Screens are RandR outputs.** The `output` prop takes the name RandR gives (`DP-2`). Omit it
 for the primary screen. When RandR reports no primary, which is the case on a bare X server
@@ -40,7 +42,7 @@ at that monitor's real density while the panel's declared size, if it comes from
 
 **Reserving space is your decision.** An unmanaged window cannot ask the window manager to
 keep clear of it, so on X11 an `anchor` places a panel and never reserves anything. On i3,
-`<I3Layout>` tells i3 the gaps to leave. See [Screen layout](/docs/layout/).
+`<I3Layout>` with `tauler-i3` as its `module` tells i3 the gaps to leave. See [Screen layout](/docs/layout/).
 
 **The wallpaper is the root window's background.** A `<wallpaper>` is painted into the
 root pixmap, each one inside the rectangle of its own screen. Tauler publishes the
@@ -64,14 +66,14 @@ tile underneath, pushes windows aside on Wayland.
 **The compositor places the panel.** `x` and `y` do not apply on Wayland, with or without an
 `anchor`.
 
-**An anchored panel fills its edge.** A `left` or `right` panel spans the full height of the
-screen, and a `top` or `bottom` panel spans the full width. The compositor decides that
+**An anchored panel fills its edge.** A `left` or `right` panel spans the height of the screen,
+and a `top` or `bottom` panel spans the width, less any space other panels reserve. The compositor decides that
 length, so the length set in the layout does not apply.
 
 **`output` picks the screen.** Give the name the compositor uses for it, such as `DP-1`
 (`swaymsg -t get_outputs` lists them on Sway). Omit it for the primary screen, which on
 Wayland is the leftmost screen, or the topmost of several at the same position. A name that
-matches no screen puts the surface on the primary screen and logs a warning.
+matches no screen removes the panel or wallpaper without an error.
 
 **Tauler measures the primary screen.** `ctx.screen_width`, `ctx.screen_height` and the
 implicit scale come from the primary screen, whichever screen shows the panel. A panel with

@@ -36,11 +36,14 @@ export default () => (
 
 A local store is read and written like a [shared store](/docs/data/shared-stores/), and
 a write from a handler runs the layout again in the same way. What differs is whose it
-is. Tauler names a local store by where its component is written in the tree, so two
-`<Disclosure>` elements hold two values. A `key` says which thing an element is: the
+is. Tauler names a local store by the components whose code wrote it and by their `key`s,
+so two `<Disclosure>` elements with different keys hold two values. A `key` says which thing an element is: the
 same key keeps what was there, and a new key is a new thing that starts over. A store
 belongs to the component whose code writes `<Disclosure … />`, not to the element it ends
-up inside, and it lasts as long as that component keeps being written.
+up inside. A function you pass as a prop counts as code of the component that calls it. A
+store lasts as long as that component keeps being written and each run reaches
+its `store(...)` call. An early `return` above the call drops the store, the same as not
+writing the component.
 
 ## Common tasks
 
@@ -121,12 +124,12 @@ drawing.
 closes or a row leaves the list, what was kept beneath it is gone, and it starts from its
 default when it comes back.
 
-**The declaration must be the whole value of a `const`.** An `if` or a loop around it is
-fine.
+**The declaration must be the whole value of a `const`.** An `if` around it is
+fine. A loop around it throws once it reaches the declaration a second time in a run.
 
 **The function it is in must have a name, and so must every function around that one.**
 `function Row() {…}` or `const Row = () => {…}`. A handler or a `.map()` callback written
-inline cannot declare a store, and neither can an `async` function. These fail the load
+inline cannot declare a store, and neither can an `async` function or a generator. These fail the load
 with the file and the line.
 
 **A component with a store in it, or beneath it, must be declared at the top level of its
@@ -135,7 +138,7 @@ file.** One defined inside another function throws when it runs.
 **One store is declared once per run.** If the same declaration is reached twice (two of
 one component with no `key`, a function called twice without a `const` of its own, a call
 in the body of a loop) the run throws and the error names the store. Make the repeated
-part a component with a `key`.
+part a component with a `key`, or give each call of the function its own `const`.
 
 **Do not destructure the call of a function that declares a store.**
 `const { open, flip } = toggle();` throws, at the top level of a file too. Assign the
@@ -150,8 +153,8 @@ handler calls it. Declare the store in the component and use it in the handler.
 `draw` can read a store their component declared.
 
 **Renaming starts over what was named after it.** That covers the component, the
-function that declares the store, the `const`, and the file. Writing the component
-inside a different component does the same.
+function that declares the store, the `const`, and the file. Moving where you write the
+component into a different component's code does the same.
 
 **A local store does not survive a restart of Tauler.** For that,
 [write a program](/docs/data/programs/) that saves the state and use it as a
@@ -165,7 +168,7 @@ inside a different component does the same.
 |---|---|---|
 | `defaults` | object | The value each copy starts with. JSON only. |
 
-Returns the store for this place in the tree. The same function as for a
+Returns the store for this copy of the component. The same function as for a
 [shared store](/docs/data/shared-stores/#reference), imported from `"tauler"`.
 
 ### `key`
@@ -191,5 +194,5 @@ Returns the store for this place in the tree. The same function as for a
   causes a run.
 - [`<D3Figure>`](/docs/components/#change-the-key-when-the-drawing-should-change): what
   `key` means for a drawing.
-- [Components](/docs/components/#control-components): a reusable control that holds its
-  own value declares a local store.
+- [Components](/docs/components/#control-components): a reusable component built around a
+  control can keep its value in a local store.

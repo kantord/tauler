@@ -4,9 +4,9 @@ description: Read the connected screens without running a program.
 template: article
 ---
 
-Some values come from Tauler itself, so there is no program to name. A stream whose name
-starts with `tauler:` is a **built-in stream**. There is one, `tauler:outputs`, the
-connected screens.
+Some values come from Tauler itself, so there is no program to name. A stream that Tauler
+answers itself is a **built-in stream**. There is one, `tauler:outputs`, the connected
+screens.
 
 ```jsx
 export default function render() {
@@ -26,8 +26,9 @@ export default function render() {
 
 ## How it works
 
-A name that starts with `tauler:` is answered by Tauler. It is never a file to read or a
-program to run, so no file on disk can take its place. A built-in stream is read with
+`tauler:outputs` is answered by Tauler. It is never a file to read or a program to run,
+so no file on disk can take its place. Any other stream name is run as a program, even
+one that starts with `tauler:`, so check the spelling. A built-in stream is read with
 `useJSONStream` like any other stream and follows the same rules: one value, the latest,
 and a new run of the layout when it changes. `tauler:outputs` reads the screens from the
 X server through RandR and gives a new value whenever a screen is connected, removed or
@@ -57,7 +58,7 @@ Use `ctx`, which needs no stream:
 
 ### Show a picture of the wallpaper behind a panel
 
-`tauler:root-bg` is the other name with this prefix. It is an image, not a stream. See
+`tauler:root-bg` is the only other name with this prefix that a layout writes. It is an image, not a stream. See
 [Seeing through a panel](/docs/layout-file/#seeing-through-a-panel):
 
 ```jsx
@@ -67,7 +68,7 @@ Use `ctx`, which needs no stream:
 
 ## Rules
 
-**`tauler:outputs` works on X11 only.** It asks an X server. On macOS there is none, so
+**`tauler:outputs` needs an X server.** It asks the X server through RandR. On macOS there is none, so
 the stream never has a value and the example above draws nothing. On Wayland it has a
 value only when Xwayland is running, and then the names are the ones Xwayland reports,
 which need not be the names the compositor uses for `output`.
@@ -83,7 +84,8 @@ of them is an error for the whole layout. `anchor` supplies no size.
 
 ### `useJSONStream("tauler:outputs")`
 
-Returns an array with one object for each connected screen:
+Returns an array with one object for each connected screen that is switched on, in no
+fixed order. A screen that is connected but switched off is left out:
 
 | field | description |
 |---|---|
@@ -98,7 +100,7 @@ Returns an array with one object for each connected screen:
 | Name | Kind | What it gives you |
 |---|---|---|
 | `tauler:outputs` | stream | The connected screens, as a JSON array |
-| `tauler:root-bg` | image | The slice of wallpaper behind a panel. See [Seeing through a panel](/docs/layout-file/#seeing-through-a-panel) |
+| `tauler:root-bg` | image | The slice of your `<wallpaper>` behind a panel. A wallpaper another program sets does not show. See [Seeing through a panel](/docs/layout-file/#seeing-through-a-panel) |
 
 ### Behaviour
 

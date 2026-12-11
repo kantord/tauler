@@ -14,15 +14,15 @@ What you write in the layout is what it gets.
 - **Panels only.** Wallpapers have no window and Dom surfaces are markup the browser
   handles, so neither appears in the tree.
 - **Nothing is built until a reader attaches.** With no assistive technology running,
-  Tauler does no accessibility work.
+  Tauler builds no tree.
 
 ## Read what the reader gets
 
-Each Panel is one window in the tree, named by the elements inside it. Every element in the
+Give the Panel one outermost element. That element is the Panel's window in the tree, named the way any node is named (see below). If the Panel holds a fragment of several elements, it has no window: the reader gets none of its elements, at most one empty, unnamed node. Every element in the
 layout becomes a node, nested the way the elements are nested, with its on-screen box as
-its bounds. These tags are left out because they produce nothing on screen: `head`, `meta`,
+its bounds. These tags get no node: `head`, `meta`,
 `link`, `style`, `script`, and `br`. Inline `<svg>` is not supported in a layout at all (see
-[Elements](/docs/elements/)); for a chart use `<D3Figure>`, or an `<img>` with a `data:` URI.
+[Elements](/docs/elements/)); for a chart use `<D3Figure>`, and put a fixed SVG in an `<img>` with a `data:` URI.
 
 A node gets a role and a name:
 
@@ -67,7 +67,7 @@ person should hear. Here `audio` is what
     role="button"
     aria-label="Mute"
     on_click={[audio.mute()]}
-    class="px-3 py-1 rounded bg-surface text-foreground"
+    class="px-3 py-1 rounded bg-secondary text-secondary-foreground"
   >
     🔇
   </div>
@@ -83,24 +83,28 @@ with `role="button"` and no `on_click` is a button node that does nothing when a
 
 ## Know what Activate does
 
-Activation is dispatched as a click, so the [`on_click`](/docs/interaction/clicks/) rules
-apply unchanged: the same array of events, or the same handler function, runs. A handler that
+Activation runs the element's own [`on_click`](/docs/interaction/clicks/), as a click
+would: the same array of events, or the same handler function, runs. It goes straight to
+that element, so no element on top of it takes the press, and it fires even on an inline
+`<span>` that a pointer cannot click. A handler that
 reads the pointer receives a press at the top-left corner of the element, with `x`, `y`,
 `press_x` and `press_y` of `0`, the element's real `width` and `height`, and `buttons` of
-`1`.
+`1`. On an inline `<span>`, which has no box of its own, `width` and `height` are `0`.
 
 `on_drag` is not reachable by a reader. Only the click action is supported; any other
 action is ignored.
 
 Put `role="button"` and `on_click` on a block-level element — a `<div>`, or a `<span>` that
-is a flex or grid item. A pointer click cannot reach a handler on any other `<span>` (see
+is a flex or grid item. A pointer click cannot reach a handler on a `<span>` inside a run of text (see
 [Clicks](/docs/elements/#clicks)), and such an element has no bounds in the tree, so a
 reader cannot show where it is.
 
 ## Test it
 
-Any AT-SPI client on the accessibility bus can list the tree of a running Tauler. Check
-that each element you expect has the role and name from the tables above, and that
+Turn accessibility on for the session first. A screen reader such as Orca does this when it starts; without one, run `busctl --user set-property org.a11y.Bus /org/a11y/bus org.a11y.Status IsEnabled b true`. Then any AT-SPI client on the accessibility bus can list the tree of a running Tauler. Generic
+containers are left out of that list, and their children appear under the nearest node
+that is listed. Check that every other element you expect has the role and name from the
+tables above, and that
 activating a button node fires its `on_click`.
 
 ## Know the limits

@@ -5,6 +5,10 @@ description: Full-desktop captures from the i3/X11 end-to-end scenarios.
 
 **Source:** `tauler-e2e/tests/scenarios.rs`
 
-**Regenerate:** `just e2e`
+**Regenerate:** `just e2e`. It runs every ignored e2e test. Each i3 scenario that takes a gallery shot
+overwrites it once its desktop is up and painted, so a scenario that fails a later check
+has still replaced its shot. The two d3 figure scenarios are the exception: they save their shot
+only after every check passes. The wallpaper, accessibility and panel-restart scenarios take
+no shot. Nothing deletes old shots: remove the shot of a removed scenario yourself.
 
 <ScreenshotGallery suite="i3-scenarios" />

@@ -9,7 +9,9 @@ install step:
 ```jsx
 import { WeatherCard } from "@gh/someone/tauler-weather";
 
-<WeatherCard city="Budapest" />
+export default function render() {
+  return <WeatherCard city="Budapest" />;
+}
 ```
 
 The first time a layout imports `@gh/owner/repo`, Tauler clones it, pins it to whatever
@@ -22,6 +24,7 @@ The lockfile is plain YAML. Commit it to your dotfiles repo alongside `layout.op
 ```yaml
 someone/tauler-weather:
   commit: 4f2a9e1c8b7d3a0e5f6c1b2d9a8e7f6c5b4a3d2e
+  development: false
 ```
 
 ## Updating a pin
@@ -30,15 +33,15 @@ someone/tauler-weather:
 tauler pkg update
 ```
 
-Re-resolves every Package to its repository's current commit, fetches whatever changed,
+Re-resolves every pinned Package to its repository's current commit, fetches whatever changed,
 and rewrites the lockfile. Nothing updates a pin on its own — a Package only ever moves
 when you run this.
 
 ## Working on a Package yourself
 
 If you're the one maintaining `someone/tauler-weather`, pinning to a commit gets in the
-way — you want Tauler to use your working checkout as you edit it, not a locked
-snapshot. Mark the entry `development: true` by hand:
+way — you want Tauler to use a checkout you can edit, not a locked snapshot. Mark the
+entry `development: true` by hand:
 
 ```yaml
 someone/tauler-weather:
@@ -46,8 +49,12 @@ someone/tauler-weather:
   development: true
 ```
 
-Tauler clones it once and leaves it alone from then on — no pin enforced, never
-touched by `tauler pkg update`.
+Tauler clones the default branch once into its own cache, under
+`~/.cache/tauler/pkg/gh/someone/tauler-weather/development-…`, and leaves it alone
+from then on — no pin enforced, never touched by `tauler pkg update`. Edit the files
+in that directory: Tauler does not read a clone you made yourself. Push your changes
+before you move the lockfile or upgrade Tauler, because either one can make Tauler
+start a fresh clone in a new directory.
 
 ## What importing a Package means
 
@@ -80,8 +87,8 @@ export function Volume({ bin = DEFAULT_BIN }) {
 }
 ```
 
-`import.meta.dirname` points into the checkout of the pinned commit, so the program
-always matches the component that runs it. Nobody has to copy anything out of Tauler's
+`import.meta.dirname` points into the Package's checkout (the pinned commit, or your
+development clone), so the program always matches the component that runs it. Nobody has to copy anything out of Tauler's
 cache. `tauler pkg update` does not touch a running Tauler: the new commit, and the
 program from it, start on the next reload, such as saving the layout file.
 

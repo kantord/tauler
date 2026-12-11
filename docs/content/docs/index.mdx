@@ -12,14 +12,14 @@ renders each panel into an X11 window or a Wayland layer surface.
 
 Tauler borrows JSX syntax, but the execution model is deliberately simpler than
 React's. Rather than tracking state and re-rendering the subtrees that changed,
-Tauler is a pure function called on every tick:
+Tauler calls your render function on every tick:
 
 ```
-(all stream values) → UI tree
+(stream values, store values) → UI tree
 ```
 
-There is no component state, no effects, no virtual DOM diffing and no
-lifecycle. The whole render function runs top to bottom on each tick and
+There is no `useState`, no effects, no virtual DOM diffing and no
+lifecycle. The only state Tauler tracks is what [stores](/docs/data/shared-stores/) hold. The whole render function runs top to bottom on each tick and
 produces a fresh layout tree — closer to a spreadsheet than to React.
 
 ### Streams replace useState and useEffect
@@ -36,8 +36,8 @@ cleanup code to write.
 
 ### Joining streams is just closures
 
-Every stream value is computed at the top of the render function, which puts it
-in scope everywhere below.
+Read a stream at the top of the render function and its value is in scope
+everywhere below.
 Sharing data between unrelated parts of the tree needs no context provider and
 no prop drilling:
 
@@ -63,8 +63,8 @@ const load = useJSONStream("/bin/sh", `
 `) ?? [];
 ```
 
-`load` is the last 60 samples, oldest first. A naive shell loop gets history
-without becoming stateful — see
+`load` holds up to the last 60 samples, oldest first. The shell loop stays naive and
+the render function stays stateless: `tauler-accumulate` keeps the history — see
 [Read a value from an external program](/docs/data/streams/#keep-the-last-values).
 
 ### Where this model stops
@@ -79,8 +79,9 @@ function: in a [store](/docs/data/shared-stores/) the layout declares, or in a
 
 ## Screen layout
 
-Panels are placed on a screen, and the space they occupy has to be reserved from
-the window manager explicitly — `anchor` alone does not do it. The
+Panels are placed on a screen. On Wayland an anchored panel reserves its own space.
+On X11 the space a panel occupies has to be reserved from the window manager
+explicitly — `anchor` alone does not do it. The
 [layout page](./layout/) covers `<I3Layout>`, which derives the reservation from the
 panels themselves.
 
@@ -88,6 +89,6 @@ panels themselves.
 
 Tauler ships a set of built-in UI components. The [components page](./components/)
 explains the three kinds — Data, Display and Control — and what tells them apart. The
-[component reference](./component-reference/) lists every shipped one; each entry is
+[component reference](./component-reference/) lists every shipped Display and Control component except `<D3Figure>`, which the components page covers; each entry is
 generated from the component's own doc comments, and each screenshot is produced by really
 rendering the example.

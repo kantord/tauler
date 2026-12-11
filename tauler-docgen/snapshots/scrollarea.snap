@@ -1,5 +1,6 @@
 ---
 source: tauler-docgen/src/main.rs
+assertion_line: 842
 expression: svg_hash(&bytes)
 ---
-cf8374dad9f3719e  (3751 bytes)
+5913527bd010f41b  (7209 bytes)

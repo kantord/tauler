@@ -27,8 +27,9 @@ export default () => (
 
 ## How it works
 
-Everything else in a layout is built again from the current stream values on every run.
-A store is where you put what has to be remembered. You read it like any object and
+What the layout returns is built again from the current stream values on every run. A
+variable at the top of the file lasts until the file reloads, but changing it causes no
+run. A store is where you put what has to be remembered. You read it like any object and
 write it with a plain assignment, and a write from a handler makes the layout run again
 so the screen shows the new value. Tauler finds a store again by the file that declares
 it and the name of its `const`, so you never write a key for it, and two files can both
@@ -108,8 +109,10 @@ read the same stores your layout does:
 that must outlast a restart, [write a program](/docs/data/programs/) that saves it and
 use it as a [service](/docs/data/services/).
 
-**`store` is an import, not a global.** A file that calls it without
-`import { store } from "tauler"` fails to load, and the error says what to import.
+**`store` is an import, not a global.** A layout, or a `.jsx`, `.tsx`, `.ts` or
+`.mts` file, that calls it without `import { store } from "tauler"` fails to load, and the
+error says what to import. A plain `.js` file is not checked at load: the call throws
+`store is not defined` when it runs.
 
 **The call must be the whole value of a `const`.** `store(...)` in a `let`, as an array
 element, or returned from a function fails the load, with the file and the line. So does

@@ -5,7 +5,7 @@ template: article
 ---
 
 Put `on_click` on an element, and a click on it does one of two things: it sends events
-to other programs, or it changes a value the layout keeps. The value of `on_click` is a
+to other programs, changes a value the layout keeps, or both. The value of `on_click` is a
 **handler**.
 
 ```jsx
@@ -28,9 +28,10 @@ A handler has two forms. An array is a list of events, built ahead of time with
 [`useDispatch`](/docs/data/dispatch/), and a click sends them as they stand. A function
 is called when the click happens: it can write a [store](/docs/data/shared-stores/), and
 it can return a list of events to send. On a click, Tauler finds the topmost element
-painted over that point that carries a handler, and runs that one handler. The click
-itself changes nothing on screen: the layout runs again when a store was written, or
-when a program prints a new line.
+painted over that point that carries a handler, and runs its handlers: `on_click`, and `on_drag` if it has
+one. Nothing beneath it runs. The click
+itself changes nothing on screen: the layout runs again when a store changes, or
+when a program prints a line that differs from its last one.
 
 ## Common tasks
 
@@ -49,6 +50,9 @@ const [i3, dispatch] = useService("~/.cargo/bin/tauler-i3");
 One gesture can address several programs, one event each:
 
 ```jsx
+const [, i3] = useService("~/.cargo/bin/tauler-i3");
+const [, notify] = useService("~/.cargo/bin/tauler-notify");
+
 on_click={[
   i3.switchWorkspace({ workspace: ws.name }),
   notify.dismiss({ id: n.id }),
@@ -68,7 +72,7 @@ Give a function that writes a store. It returns nothing:
 Give a function that returns the list. It receives the pointer:
 
 ```jsx
-<div on_click={(p) => [player.seek({ fraction: p.x / p.width })]} />
+<div class="h-2 w-full" on_click={(p) => [player.seek({ fraction: p.x / p.width })]} />
 ```
 
 ### Make a click reach a screen reader
@@ -82,22 +86,23 @@ Add `role="button"`, and a label when the text is not what a person should hear.
 
 ## Rules
 
-**Put handlers on block-level elements.** `on_click` fires only on an element that has a
-box of its own: a `<div>`, or any element that is a flex or grid item. A plain inline
-element like a `<span>` in a run of text has no box, so a handler on it never fires.
+**Put handlers on block-level elements.** A click reaches `on_click` only on an element that has a
+box of its own: a block-level element such as a `<div>`, an `inline-block` element, or any element that is a flex or grid item. A plain inline
+element like a `<span>` in a run of text has no box, so a click on it never reaches its handler. A screen
+reader can still activate it if it has `role="button"`; see [Accessibility](/docs/accessibility/).
 
 ```jsx
 // Nothing happens: the span is inline, so it has no box to click.
 <p>PRs: <span on_click={[gh.open({ repo })]}>{count}</span></p>
 
-// Works: the div is a flex item, so it has one.
+// Works: the div is block-level, so it has one.
 <div class="flex flex-row">
   <div on_click={[gh.open({ repo })]}>{count}</div>
 </div>
 ```
 
 You do not have to guess which case you are in. The first click on the surface logs a
-warning that names the element as you wrote it:
+warning that names the element by its tag, id and class:
 
 ```
 WARN on_click on a node that is never painted on its own — inline elements
@@ -122,7 +127,8 @@ learns that a click caused one. Events for different programs are delivered sepa
 and in no promised order. An event for a program the layout has not named is logged and
 skipped, and the others are still sent.
 
-**A wallpaper takes no clicks.** Handlers work in a `<panel>` only.
+**On Linux, a wallpaper takes no clicks.** There, handlers work in a `<panel>` only. On macOS a
+wallpaper is a window of its own, so a click on it does reach its handlers.
 
 **Scroll wheel motion is not a click.** X11 reports it as button presses 4 to 7, and
 those are dropped.
@@ -140,16 +146,17 @@ The function receives the pointer, **relative to the element**, in CSS pixels:
 
 | field | meaning |
 |---|---|
-| `p.x`, `p.y` | offset from the element's top-left |
+| `p.x`, `p.y` | offset from the element's top-left; for a rotated or scaled element, from the top-left of its bounding box |
 | `p.press_x`, `p.press_y` | where the button went down; on a click, equal to `p.x`, `p.y` |
-| `p.width`, `p.height` | the element's own size |
-| `p.buttons` | bitmask of held buttons, `1` for primary |
+| `p.width`, `p.height` | the element's size; for a rotated or scaled element, the size of its bounding box |
+| `p.buttons` | bitmask of held buttons, `1` for primary; `undefined` in a browser preview |
 
 ### Behaviour
 
 - **Before the first value.** A handler works from the first run.
 - **When it updates.** A click causes a run of the layout only through what it changes: a
-  store write causes one, and an event causes one when its program prints a new line.
+  store change causes one, and an event causes one when its program prints a line that
+  differs from its last one.
 - **On errors.** A handler that throws is logged once, sends nothing and writes nothing.
 - **On a reload.** Handlers are built again on every run, so a saved layout file's
   handlers apply from its first run.

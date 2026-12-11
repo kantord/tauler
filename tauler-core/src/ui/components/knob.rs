@@ -58,7 +58,7 @@ fn needle(degrees: f64) -> Node {
 /// array of them.
 ///
 /// ```jsx
-/// const [audio, dispatch] = useService("~/.cargo/bin/tauler-audio");
+/// const [audio, dispatch] = useService("~/bin/my-audio-service");
 ///
 /// <Knob
 ///   value={audio?.balance ?? 0}
@@ -89,9 +89,9 @@ fn needle(degrees: f64) -> Node {
 ///
 /// `step` defaults to 1 and rounds the *turn*, not the angle it lands on. Rounding the
 /// angle would move a press that has not travelled at all, and would shift the grid a
-/// little further every lap for a step that does not divide a circle. Rounding is also
-/// what keeps a turn from sending a message per pixel: a motion that produces the
-/// intents just sent is skipped.
+/// little further every lap for a step that does not divide a circle. A motion that
+/// produces the intents just sent is skipped, so a coarser `step` sends fewer
+/// messages.
 ///
 /// # JSX
 /// ```jsx
