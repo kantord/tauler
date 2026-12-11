@@ -16,9 +16,9 @@ left edge" and the window manager tiles around it. Tauler cannot use it, for two
 independent reasons.
 
 Panels are **override-redirect** windows. That tells X11 the window manager should not
-manage them at all — no moving, no decorating, no reading their properties. Tauler needs
-that, because it places panels itself, per-screen and DPR-aware. But an unmanaged window's
-struts are never read.
+manage them at all — no moving, no resizing, no decorating. Tauler needs that, because it
+places panels itself, per-screen and DPR-aware. But i3 skips such a window entirely, so it
+never reads its struts.
 
 And i3 would not honour them anyway. It recognises only `W_DOCK_TOP` and `W_DOCK_BOTTOM`
 (`include/data.h`), and classifies a dock by its top or bottom strut, falling back to the
@@ -71,11 +71,11 @@ top panel rather than beside it.
 | `id` | surface id, as on `<panel>` |
 | `anchor` | `"left"`, `"right"`, `"top"` or `"bottom"`. Anything else reserves nothing |
 | `size` | thickness along the anchored axis, in logical pixels. The other axis fills what is left |
-| `output` | RandR output name, e.g. `"DP-2"`. Omit for the primary screen |
+| `output` | RandR output name, e.g. `"DP-2"`. Omit for the primary screen. Lengths are still worked out from the primary screen's size, so on a screen of a different size the panel will not fit its edge |
 
 `<I3Layout>` itself takes one prop, `module`: the binary to send the computed gaps to,
 normally `tauler-i3`. Omit it and `<I3Layout>` becomes pure geometry, registering nothing —
-useful on a compositor that reserves space by other means.
+useful on an X11 window manager that reserves space by other means. On Wayland, set `anchor` on `<panel>` instead.
 
 ## `<Workspaces>`
 

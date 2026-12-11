@@ -111,7 +111,8 @@ prints next. Nothing is shown early, so there is one answer to "what is the volu
 or `useJSONStream` with the same `bin` and no script, they share one running program.
 
 **Settings from several calls are joined.** Each call adds its keys. When two calls give
-the same key, the first call in the run keeps it.
+the same key, the call that runs first keeps it. Children run before the component they
+are passed to: in `<Bar><Label /></Bar>`, `Label` runs first.
 
 **Tauler's own startup fields are kept over your settings.** A setting named `type`,
 `output`, `dpi`, `screen_width` or `screen_height` is replaced. See
@@ -154,15 +155,15 @@ written as a component whose child is a function. It still works: every prop oth
   sends a new startup event. A program that keeps exiting within a second of starting
   waits longer each time, up to 5 seconds. `state` stays as it was until the new program prints.
 - **On a reload.** Saving the layout file stops the program, clears `state` and starts
-  the program again.
+  the program again. A save that fails to load leaves the program and `state` as they were.
 
 ## Related
 
 - [Write a program a layout can control](/docs/data/programs/): what a service reads and
   prints.
 - [Show and switch i3 workspaces](/docs/data/tauler-i3/) and
-  [Show desktop notifications](/docs/data/tauler-notify/): two services that ship with
-  Tauler.
+  [Show desktop notifications](/docs/data/tauler-notify/): two services from the Tauler
+  project, each installed on its own with `cargo install`.
 - [Control components](/docs/components/#control-components): `<Slider>` and `<Knob>`
   show a service's value and dispatch to it.
 - [Share state across the layout](/docs/data/shared-stores/): for state no program needs
