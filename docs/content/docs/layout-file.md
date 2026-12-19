@@ -96,7 +96,7 @@ still works, and is checked when `layout.op.mdx` doesn't exist. New setups shoul
 
 `ctx` is a global object Tauler sets when it loads the layout. Treat it as read-only. It
 keeps those values until the layout reloads: a screen that changes size after that does
-not change `ctx`, so save the layout file to pick up the new size.
+not change `ctx`, so save the layout file to pick up the new size. `ctx.output` and `ctx.dpi` keep their startup values even after a reload; restart Tauler to pick up a new primary screen or DPI.
 
 | field | description |
 |---|---|

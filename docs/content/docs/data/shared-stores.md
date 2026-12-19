@@ -159,7 +159,7 @@ them.
 - **When it updates.** A write from a handler runs the layout again, once. A write
   during a run is kept without causing one.
 - **On errors.** A handler or a run that throws changes no store.
-- **On a reload.** A store keeps its value when the layout file is saved. A key you add
+- **On a reload.** A store keeps its value when the layout file is saved. A top-level key you add
   to the default appears with its default value, and the keys you already had keep
   theirs. Nothing survives a restart of Tauler.
 

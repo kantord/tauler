@@ -339,7 +339,7 @@ names a file or a web address draws nothing.
 
 Text is drawn with the fonts your layout has: `sans-serif` (your `fonts.primary`, if you set
 one, or else the font fontconfig picks), `monospace` (the font fontconfig picks), and the families you registered in `fonts.primary` or `fonts.extra` (see
-[Fonts](/docs/elements/#fonts)). On a system without fontconfig, such as macOS, a generic family with no font of yours behind it gets the fallback face. A `font-family` list is tried left to right. Text whose
+[Fonts](/docs/elements/#fonts)). On a system without fontconfig, such as macOS, `fonts.primary` and the named `fonts.extra` families are not loaded, so every generic family gets the fallback face. A `font-family` list is tried left to right. Text whose
 families are all unknown still draws, but in a fallback face, possibly not at the weight
 you asked for.
 

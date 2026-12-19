@@ -98,7 +98,7 @@ load — Tauler stops at startup and says which, instead of drawing elements wit
 
 | Colour                                                       | What it is for                                    |
 | ------------------------------------------------------------ | ------------------------------------------------- |
-| `background`, `foreground`                                   | The page and its default text                     |
+| `background`, `foreground`                                   | The base surface and its text (set them yourself: unstyled text draws black) |
 | `card`, `card-foreground`                                    | Raised panels and the text on them                |
 | `popover`, `popover-foreground`                              | Floating plates (menus, launchers, notifications) |
 | `primary`, `primary-foreground`                              | The accent and the text on it                     |

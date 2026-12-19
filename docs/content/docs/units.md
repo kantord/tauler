@@ -448,7 +448,7 @@ when one shows up.
 **`mode`, when given, is `chmod`'d onto the temp file before the `mv`, not onto `path`
 after it.** That way a hardened permission (`chmod 600` for a file holding a secret) is
 never briefly absent at `path` in between the rename and a follow-up chmod. Leave it out
-and a freshly-created file just keeps the default umask, same as before atomic writes.
+and every write leaves the file with the default umask permissions: a permission you set on the file yourself is lost at the next write.
 
 **`value` tells the two sides apart by shape, then folds in whether `apply` actually
 landed.** `observe` always returns `{content}`; a declared `<RofiTheme/>` never has that

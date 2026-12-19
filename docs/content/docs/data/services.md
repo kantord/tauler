@@ -84,7 +84,7 @@ const [i3, dispatch] = useService("~/.cargo/bin/tauler-i3", {
 
 ### Only read a service
 
-Take the first half of the pair, or call `useJSONStream` with the same `bin`:
+Take the first half of the pair. `useJSONStream` with the same `bin` sends no startup event, so a program that waits for one, such as tauler-i3, never prints:
 
 ```jsx
 const [notifications] = useService("~/.cargo/bin/tauler-notify");

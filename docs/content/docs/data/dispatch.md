@@ -88,8 +88,8 @@ const sounds = useDispatch("~/.config/tauler/bin/sounds");
 
 ### Send a value that follows the pointer
 
-A function handler builds the event from the pointer, on the press and again as the
-pointer moves until you release. Opening a URL has no use for a drag, so this one dispatches to a
+A function handler builds the event from the pointer, on the press and, on X11, again as the
+  pointer moves until you release. Opening a URL has no use for a drag, so this one dispatches to a
 program that sets a light level. See
 [Build a control that drags](/docs/interaction/drags/):
 
