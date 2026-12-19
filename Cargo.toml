@@ -77,8 +77,8 @@ debug = "line-tables-only"
 opt-level = 2
 
 [dependencies]
-tracing = "=0.1.44"
-tracing-subscriber = { version = "=0.3.23", features = ["env-filter"] }
+tracing = "=0.1.45"
+tracing-subscriber = { version = "=0.3.24", features = ["env-filter"] }
 # Must match `optative-script`'s rquickjs major: a second version in the graph
 # makes `Ctx`/`Error` types from the two copies fail to unify at the UI-component
 # registration boundary. Bump only in lockstep with `optative-script`.
@@ -129,7 +129,7 @@ minijinja = { version = "=3.1.0", features = ["serde"] }
 sha2 = "=0.11.3"
 # Unpacks d3's npm tarball, the only place d3 publishes its built file.
 flate2 = "=1.1.11"
-tar = "=0.4.46"
+tar = "=0.4.47"
 # Downloads d3 and linkedom on first use; blocking, HTTPS through rustls.
 ureq = "=3.6.0"
 
