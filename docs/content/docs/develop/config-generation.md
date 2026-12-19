@@ -10,8 +10,8 @@ format's rules into one YAML file: Tauler turns it into JSX components, and a ba
 throws in your layout instead of landing in `kitty.conf`.
 
 The schema describes the components and the text they produce. It does not know what
-kitty, rofi or any other format is. That knowledge is only in the `pattern` strings and the
-template you write.
+kitty, rofi or any other format is. That knowledge is only in the schema you write: its components, its prop rules,
+its `constants` and its template.
 
 ## Import a schema file
 
@@ -24,7 +24,7 @@ import { KittySettings, FontFamily, FontSize, ScrollbackLines } from './kitty-co
 
 There is no generate step and no `.jsx` file to keep in sync. The named exports are the
 `component` names the schema declares; there is no default export. The path resolves like
-any other import (see [The layout file](/docs/layout-file/)). Editing the schema reloads the
+any other import. Editing the schema reloads the
 layout, the same as editing an imported `.jsx` file.
 
 A schema file that does not parse fails the import, so the layout does not load. Tauler logs
@@ -68,7 +68,7 @@ The comment line is text from the schema's template, not something Tauler adds. 
 ## Write the schema file
 
 A schema file is two YAML documents separated by `---`. The first declares the components,
-the second holds the template. A file with one document fails with `expected two YAML
+the second holds the template. A file with one document fails the import, and the log shows `expected two YAML
 documents (schema, then template) but the template document is missing`.
 
 This is a complete schema for the example above. It is a cut-down version of
@@ -121,17 +121,17 @@ The first document has one key, `nodes`, a non-empty list. Each node takes:
 | `root`        | `true` on exactly one node. That component returns the rendered file text.                            |
 | `container`   | `true` if the component takes children. Requires `children_as`.                                      |
 | `children_as` | Name under which a container's children appear in the template data (`settings` above).              |
-| `props`       | Map of prop name to a rule. Every declared prop is checked on each use.                              |
+| `props`       | Map of prop name to a rule. Every declared prop is checked on each use; an empty rule accepts any value.                              |
 | `constants`   | Map of field name to a fixed string. Added to the component's data without being a prop.             |
 
-A prop rule takes any of:
+A prop rule uses one of `pattern`, `enum` or `items`, plus an optional `error`. If it sets more than one, only one is checked: `items` before `pattern`, `pattern` before `enum`.
 
 | Field     | Meaning                                                                                       |
 | --------- | --------------------------------------------------------------------------------------------- |
 | `pattern` | A regular expression the value must match. The value must be a string.                        |
 | `enum`    | A list of allowed values (at least one).                                                      |
-| `error`   | The sentence to throw when `pattern` fails, in place of `must match <pattern>`.               |
-| `items`   | A nested rule. The prop must then be an array and every element is checked against the rule. |
+| `error`   | The words used when `pattern` fails, in place of `must match <pattern>`. With `enum`, it replaces `must be one of` and the allowed list still follows.               |
+| `items`   | A nested rule. The prop must then be an array and every element is checked against the nested rule's `pattern` or `enum`. |
 
 Two nodes with the same `component` fail with `component name "A" is used for more than
 one node in this schema — every node needs a distinct name`.
@@ -139,7 +139,7 @@ one node in this schema — every node needs a distinct name`.
 ### Write the template
 
 The second document is `template:`, a [minijinja](https://docs.rs/minijinja) template (Jinja
-syntax). It receives one object, built the same way for every root. The object holds the
+syntax). It receives one object. The object holds the
 root's `constants` and the root's own props. If the root is a container, it also holds the
 list of child data under the root's `children_as` name. Each child in that list holds its
 `constants` and its props. In the kitty schema, the root has no constants or props, so the
@@ -155,8 +155,8 @@ The repository ships four example schemas in `tauler-configgen/examples/`:
 - `rofi-config.schema.yaml`: rofi's `configuration{}` block, also flat.
 - `rofi-full-theme.schema.yaml`: rofi theme selectors and properties, including compound
   selectors such as `element selected` and the array-valued `children` property.
-- `rofi.schema.yaml`: a small rofi example with flat properties and Padding/Border
-  shorthand.
+- `rofi.schema.yaml`: a small rofi example with selectors that hold properties, and
+  Padding/Border shorthand.
 
 A template syntax error, or an error while rendering one (an unknown filter, say), throws
 with minijinja's message prefixed `renderTemplate:`. Layout code can also call
@@ -187,14 +187,14 @@ Without `error`, the second message is `A: "v" must match ^x$, got "y"`. With `e
 The `got` value is printed as JSON, so a number `14` passed to a `pattern` prop reads
 `got 14`: pattern props must be strings, so write `value="14"`.
 
-A container rejects stray text or whitespace between its children with `flattenChildren:
-expected a marker object, got "..."`. Conditionals that evaluate to `false`, `null` or
+A container rejects stray text, or spaces between children on the same line, with
+`flattenChildren: expected a marker object, got "..."`. Children on separate lines are fine. Conditionals that evaluate to `false`, `null` or
 `undefined`, and arrays from `.map()`, are accepted.
 
-Schema-level mistakes fail when the schema is parsed:
+Schema-level mistakes fail the import when the schema is parsed, so the layout does not load. The log shows the reason next to `schema failed to parse`:
 
 | Mistake                               | Error                                                                                           |
 | ------------------------------------- | ----------------------------------------------------------------------------------------------- |
-| No `root: true` node, or two of them  | `schema does not match the node-schema meta-schema: None of [...] are valid under the given schema` |
+| No `root: true` node, or two of them  | `schema does not match the node-schema meta-schema: [...] has less than 1 item valid under the given schema` (none) or `... has more than 1 item valid under the given schema` (two) |
 | `container: true` without `children_as` | `schema does not match the node-schema meta-schema: "children_as" is a required property`     |
 | Invalid YAML                          | `schema is not valid YAML: ...`                                                                 |
