@@ -106,7 +106,7 @@ positions. See [the rules for dispatch](/docs/data/dispatch/#rules).
 
 **Dragging works on X11 only for now.** On Wayland and macOS no movement is reported, so
 a slider still works as click-to-set, and a knob, which reads only the movement, never
-turns there.
+turns there, and a `<ScrollArea>` or `<ScrollBar>` cannot be scrolled by dragging.
 
 **The block-level and topmost-element rules for clicks apply.** See
 [the rules for clicks](/docs/interaction/clicks/#rules). A screen reader cannot reach

@@ -4,7 +4,7 @@ description: Run a program and show the latest line it prints.
 template: article
 ---
 
-You want a clock on your bar. The layout only describes what the bar looks like, so it
+You want a clock on your panel. The layout only describes what the panel looks like, so it
 does not run `date` itself. You name a program that prints the time instead. The layout
 gets the latest line the program printed, and gets it again each time that line changes.
 
@@ -198,7 +198,7 @@ $ printf '0.41\n0.52\noops\n' | tauler-accumulate -n 2
 - **On errors.** A line that is not JSON makes `useJSONStream` return `null` until the
   next line that is. When the program exits, Tauler starts it again within about half a
   second. A program that keeps exiting within a second of starting waits longer each
-  time, up to 5 seconds. The value stays as it was until the new program prints. A restarted pipe
+  time, up to a few seconds. The value stays as it was until the new program prints. A restarted pipe
   through `tauler-accumulate` begins with an empty window.
 - **On a reload.** Saving a layout file that loads stops every program, clears every
   value and starts again from the first run. A saved file that fails to load, or throws on its

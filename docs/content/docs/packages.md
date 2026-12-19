@@ -10,7 +10,13 @@ install step:
 import { WeatherCard } from "@gh/someone/tauler-weather";
 
 export default function render() {
-  return <WeatherCard city="Budapest" />;
+  return (
+    <root>
+      <panel id="weather" anchor="top" width={400} height={40}>
+        <WeatherCard city="Budapest" />
+      </panel>
+    </root>
+  );
 }
 ```
 

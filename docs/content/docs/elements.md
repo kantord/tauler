@@ -110,7 +110,7 @@ same order CSS uses.
 
 `fonts.primary` and `fonts.emoji` in the layout file's frontmatter (or, on the legacy path,
 `config.yaml`) fill fixed roles — the sans-serif default, and the fallback used for emoji
-glyphs. `fonts.extra` registers further fonts with no assigned role, each usable by name
+glyphs. Both are found through fontconfig, so on a system without it, such as macOS, they have no effect. `fonts.extra` registers further fonts with no assigned role, each usable by name
 from wherever you want it in the layout file:
 
 ```yaml

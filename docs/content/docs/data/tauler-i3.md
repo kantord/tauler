@@ -125,10 +125,11 @@ The program finds the IPC socket from `I3SOCK`, then `SWAYSOCK`, then the output
 `i3 --get-socketpath`, then `sway --get-socketpath`. It lists workspaces and switches to
 them under sway the same way as under i3.
 
-Two things were not checked:
+Under sway, `focused_windows` lists only Xwayland windows: the program counts a node as a
+window only if the IPC tree gives it an X11 window id, and native Wayland windows have none.
 
-- Whether `focused_windows` includes every window under sway. The program counts a node as
-  a window only if the i3 IPC tree gives it an X11 window id.
+One thing was not checked:
+
 - Whether setting `gaps` behaves the same way under sway.
 
 ## When something goes wrong
@@ -145,7 +146,7 @@ from `RUST_LOG` and defaults to `info`.
 | Stdin closes | The program exits with status 0. |
 
 If the program exits, whatever the status, Tauler starts it again within about half a
-second and sends it a new startup event. If it keeps exiting soon after it starts, the wait grows, up to 5 seconds. Until a restarted program writes its first line,
+second and sends it a new startup event. If it keeps exiting soon after it starts, the wait grows, up to a few seconds. Until a restarted program writes its first line,
 the state keeps its last value.
 
 ## Related

@@ -166,7 +166,7 @@ Any JSON value on one line. The layout reads it as the first half of
 - **When it updates.** Each line that differs from the last one runs the layout again.
 - **On errors.** When the program exits, with any status, Tauler starts it again within
   about half a second and writes a new startup event. A program that keeps exiting within
-  a second of starting waits longer each time, doubling from 0.2 seconds up to about 2 seconds, and then the waits start over. A line that is not JSON gives the
+  a second of starting waits longer each time, doubling from 0.2 seconds, up to a few seconds. A line that is not JSON gives the
   layout `null`.
 - **On a reload.** Saving the layout file stops the program and starts it again, with a new startup event. Until it prints its next line, the layout's state is `null`. A save with an error keeps the old layout, and the program keeps running.
 

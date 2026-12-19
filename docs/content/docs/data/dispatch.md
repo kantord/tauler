@@ -4,9 +4,9 @@ description: Make a click do something outside Tauler by sending a line of JSON 
 template: article
 ---
 
-You want a link to these docs on your bar. Drawing it takes one line: a `div` containing
+You want a link to these docs on your panel. Drawing it takes one line: a `div` containing
 "docs". A click on it does nothing yet, because your render function only describes
-what the bar looks like and cannot open a URL itself. So the click hands the job to a program you
+what the panel looks like and cannot open a URL itself. So the click hands the job to a program you
 write, sending it one line of JSON that names the URL. That line is called an **event**,
 and sending it is called a **dispatch**.
 
@@ -38,7 +38,7 @@ done
 
 ## How it works
 
-The render function only describes the bar, so the program does the work of opening the URL.
+The render function only describes the panel, so the program does the work of opening the URL.
 `useDispatch` starts the program and returns an object for building events for it.
 `browser.open({ url })` sends nothing. It returns an event addressed to that program,
 and a handler such as `on_click` takes a list of them. When the click happens, Tauler
@@ -149,7 +149,7 @@ function sends nothing.
   line the program prints does, as for a stream.
 - **On errors.** When the program exits, Tauler starts it again within about half a
   second and sends it a new startup event. If it keeps exiting soon after it starts, the
-  wait between restarts grows, up to 5 seconds. An event written while it was down is
+  wait between restarts grows, up to a few seconds. An event written while it was down is
   lost.
 - **On a reload.** Saving the layout file stops the program and starts it again.
 

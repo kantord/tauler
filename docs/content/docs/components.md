@@ -24,7 +24,7 @@ kinds:
 
 | kind | draws | takes | ships as |
 |---|---|---|---|
-| **Data** | nothing | a function as its child, and calls it with data | only the older `<Module>`; you write them |
+| **Data** | nothing | a function as its child, and calls it with data | none; you write them |
 | **Display** | its props, as pixels | props | `<Card>`, `<Badge>`, `<Progress>`, `<Table>`, `<DataTable>`, `<Icon>`, `<D3Figure>` |
 | **Control** | a value, as pixels — and dispatches events when you touch it | a `value` (`scroll_top` on the scroll pair) and an `on_change` | `<Slider>`, `<Knob>`, `<ScrollArea>`, `<ScrollBar>` |
 
@@ -188,7 +188,7 @@ keeps that number small.
 
 Drag is X11-only for now. On Wayland and macOS no movement is reported, so a slider still
 works as click-to-set — and a knob, which has nothing to read but the movement, cannot
-turn there.
+turn there. A `<ScrollArea>` or `<ScrollBar>` cannot be scrolled by dragging there either.
 
 ## D3Figure
 

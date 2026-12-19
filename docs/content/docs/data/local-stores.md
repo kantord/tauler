@@ -67,7 +67,7 @@ import { store } from "tauler";
 
 export function toggle() {
   const s = store({ open: false });
-  return { open: s.open, flip: () => { s.open = !s.open; } };
+  return { get open() { return s.open; }, flip: () => { s.open = !s.open; } };
 }
 
 // components/Menu.jsx

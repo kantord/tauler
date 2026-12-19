@@ -39,8 +39,8 @@ which is what drives Tauler.
 brew install --cask nikitabobko/tap/aerospace
 aerospace subscribe --help          # a usage line means you are new enough
 
-cargo install --path .              # tauler
-cargo install --path tauler-aerospace
+cargo install tauler
+cargo install tauler-aerospace
 ```
 
 If `subscribe` prints `Unrecognized subcommand`, run `brew upgrade --cask aerospace`.

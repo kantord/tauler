@@ -81,7 +81,7 @@ Defining both `enter` and `enterOne` is an error. So is writing a per-Item hook 
 batch name — `enter: (light) => …` gets an array, and as soon as it reads a property an array lacks, such as `light.entity`, you'll be told so:
 
 ```
-Error: `enter` receives an array of Items, not one Item. Did you mean `enterOne`?
+TypeError: `enter` receives an array of Items, not one Item. Did you mean `enterOne`?
 ```
 :::
 
@@ -101,8 +101,8 @@ per-Item hook runs only for Items that need it.
 Sweeps run on their own thread, off the render loop. A hook that takes forty seconds makes
 every Unit converge late, because Units sweep one after another. It never drops a frame, with one exception: when the layout file reloads, Tauler waits for a Sweep in flight to finish first, and draws nothing new until it does.
 
-A Unit sweeps on a fixed interval. What the last Sweep did makes no difference to when the
-next one runs:
+A Unit sweeps on an interval, counted from the end of the last Sweep. Whether the last Sweep
+changed anything makes no difference to when the next one runs:
 
 ```jsx
 const WindowPlacement = unit({

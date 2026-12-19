@@ -153,7 +153,7 @@ written as a component whose child is a function. It still works: every prop oth
 - **On errors.** A line that is not JSON makes `state` `null` until the next line that
   is. When the program exits, Tauler starts it again within about half a second and
   sends a new startup event. A program that keeps exiting within a second of starting
-  waits longer each time, up to 5 seconds. `state` stays as it was until the new program prints.
+  waits longer each time, up to a few seconds. `state` stays as it was until the new program prints.
 - **On a reload.** Saving the layout file stops the program, clears `state` and starts
   the program again. A save that fails to load leaves the program and `state` as they were.
 
