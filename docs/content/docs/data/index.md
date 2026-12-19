@@ -43,7 +43,7 @@ Each name, once:
 - A **store** is state the layout owns. A [shared store](/docs/data/shared-stores/) is
   declared at the top level of a file. A [local store](/docs/data/local-stores/) is
   declared inside a component, and each place the component is written gets its own. When
-  one component writes it more than once, give each a `key`.
+  one component writes another more than once, give each a `key`.
 
 ## Choose one
 

@@ -127,7 +127,7 @@ The pointer `p`, **relative to the element**, in CSS pixels:
 |---|---|
 | `p.x`, `p.y` | offset from the element's top-left. **Negative** above or left of it, and past `width`/`height` beyond it |
 | `p.press_x`, `p.press_y` | where the button went down, in the same coordinates. Subtract to get how far the drag has come; on the press itself it equals `p.x`, `p.y` |
-| `p.width`, `p.height` | the element's own size |
+| `p.width`, `p.height` | the element's size. For a rotated or scaled element, the size of the upright box around it |
 | `p.buttons` | bitmask of held buttons, `1` for primary |
 
 ### Behaviour

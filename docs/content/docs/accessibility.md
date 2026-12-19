@@ -13,8 +13,9 @@ What you write in the layout is what it gets.
 - **Linux only.** On macOS Tauler exposes nothing to assistive technology.
 - **Panels only.** Wallpapers have no window and Dom surfaces are markup the browser
   handles, so neither appears in the tree.
-- **Nothing is built until a reader attaches.** With no assistive technology running,
-  Tauler builds no tree.
+- **Nothing is built until accessibility is on.** While accessibility is off for the
+  session, Tauler builds no tree. A screen reader turns it on when it starts (see
+  [Test it](#test-it)).
 
 ## Read what the reader gets
 

@@ -68,7 +68,7 @@ tile underneath, pushes windows aside on Wayland.
 
 **An anchored panel fills its edge.** A `left` or `right` panel spans the height of the screen,
 and a `top` or `bottom` panel spans the width, less any space other panels reserve. The compositor decides that
-length, so the length set in the layout does not apply.
+length. Tauler still draws the panel at the length the layout sets, so make the two match.
 
 **`output` picks the screen.** Give the name the compositor uses for it, such as `DP-1`
 (`swaymsg -t get_outputs` lists them on Sway). Omit it for the primary screen, which on

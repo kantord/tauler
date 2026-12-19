@@ -76,6 +76,8 @@ on the picture.
 - **No screen.** `ctx` holds only `theme`. `ctx.screen_width`, `ctx.screen_height`,
   `ctx.output` and `ctx.dpi` are `undefined`.
 - **Stores start fresh.** Every Store shows its default value.
+- **Fonts come from the flags.** The `fonts` part of the frontmatter is ignored. Text uses
+  `--font-path`, `--symbol-font-path` or the fonts on the machine.
 - **Image files are blank.** An `<img>` whose `src` is a file path draws nothing. A `data:` URL works.
 - **Charts are blank.** A [`<D3Figure>`](/docs/components/#d3figure) draws nothing.
 
@@ -150,7 +152,7 @@ let shot = tauler_screenshot::render(
 std::fs::write("hello.svg", &shot.svg)?;
 ```
 
-`Options` has one field for each rendering flag above: `theme` (a `ThemeMode`), `width`,
+`Options` holds the render settings: `theme` (a `ThemeMode`), `width`,
 `font_path`, `symbol_font_path`, `files_only` and `palette` (a theme, the counterpart of
 `--theme-name` and `--theme-file`). `Options::default()` is the dark theme at width 400
 with fonts from the machine. `render` accepts a whole `layout.op.mdx` as well as plain JSX,

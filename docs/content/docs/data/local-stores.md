@@ -95,6 +95,8 @@ A local store is gone when its component is not written. Keep what must outlive 
 a store at the top level of a file:
 
 ```jsx
+import { store } from "tauler";
+
 const drafts = store({ text: "" });
 
 function Drawer() {
@@ -112,8 +114,8 @@ Change its `key`. The component with the new key starts from its default:
 
 ## Rules
 
-**When one component writes another more than once, give each a `key`.** A `key` is a
-string or a number, and the component also receives it as a prop. Without keys the same
+**When one component writes another more than once, give each its own `key`.** A `key` is a
+string or a number, and the component also receives it as a prop. Without different keys the same
 declaration is reached twice, and the run throws.
 
 **A row whose `key` changes loses its store.** A new key is a new thing. A
@@ -128,7 +130,7 @@ default when it comes back.
 fine. A loop around it throws once it reaches the declaration a second time in a run.
 
 **The function it is in must have a name, and so must every function around that one.**
-`function Row() {…}` or `const Row = () => {…}`. A handler or a `.map()` callback written
+`function Row() {…}` or `const Row = () => {…}`. An `export default` function counts as named. A handler or a `.map()` callback written
 inline cannot declare a store, and neither can an `async` function or a generator. These fail the load
 with the file and the line.
 

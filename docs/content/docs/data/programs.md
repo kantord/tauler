@@ -124,7 +124,7 @@ dies. A program that keeps running holds whatever it had claimed.
 
 **Write logs to standard error.** Every line on standard output is taken as state.
 
-**Expect to be restarted.** Tauler starts the program again when it exits, when you save the layout file, and when a run of the layout stops naming it and a later run names
+**Expect to be restarted.** Tauler starts the program again when it exits, when its startup event changes, when you save the layout file, and when a run of the layout stops naming it and a later run names
 it again. Save what must outlast that.
 
 ## Reference
@@ -138,7 +138,7 @@ The first line Tauler writes. It is one JSON object:
 | `type` | string | Always `"init"`. |
 | `output` | string | The name of the primary screen, such as `"DP-2"`. On Wayland, an empty string until the compositor reports its screens. |
 | `dpi` | number | The DPI behind Tauler's default scale. A panel with `output` on X11 uses its screen's own density instead. Always `96` on Wayland, whatever the screen's scale; the scale factor times 96 on macOS. |
-| `screen_width`, `screen_height` | number | The size of the primary screen, in logical pixels. |
+| `screen_width`, `screen_height` | number | The size of the primary screen, in logical pixels. On Wayland, 1920 by 1080 until the compositor reports its screens. |
 | any other key | JSON | The settings the layout gave as `props`. |
 
 A setting with the name of one of the keys above is replaced by Tauler's value.
@@ -166,7 +166,7 @@ Any JSON value on one line. The layout reads it as the first half of
 - **When it updates.** Each line that differs from the last one runs the layout again.
 - **On errors.** When the program exits, with any status, Tauler starts it again within
   about half a second and writes a new startup event. A program that keeps exiting within
-  a second of starting waits longer each time, doubling from 0.2 seconds up to 5 seconds. A run that lasts a second resets the wait. A line that is not JSON gives the
+  a second of starting waits longer each time, doubling from 0.2 seconds up to about 2 seconds, and then the waits start over. A line that is not JSON gives the
   layout `null`.
 - **On a reload.** Saving the layout file stops the program and starts it again, with a new startup event. Until it prints its next line, the layout's state is `null`. A save with an error keeps the old layout, and the program keeps running.
 

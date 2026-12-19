@@ -122,7 +122,7 @@ a second argument. The name of the `const` is how Tauler finds the store again.
 booleans, `null`, arrays and objects.
 
 **A write from a handler causes one run.** Several handlers that write at once still
-cause one, and a handler that leaves every value as it was causes none. A handler that
+cause one, and a handler that writes only the values a store already holds causes none. A handler that
 only writes a store does not have to return events.
 
 **A write made while the layout runs causes no run.** It is kept, and shows on the next
@@ -132,7 +132,9 @@ run that something else causes. That is the place for bookkeeping that follows t
 
 **Hooks and draw code cannot write a store.** An assignment in a Unit's hook or in a
 `<D3Figure>`'s `draw` throws. A write does not run either of them sooner: a Unit sees
-the new value at its next Sweep, and a figure is drawn again when its `key` changes.
+the new value at its next Sweep, and a figure is drawn again when its `key` changes. In a
+layout that has no Unit yet, a Unit that a store write adds starts only when a stream
+value next changes.
 
 **Renaming the `const`, or moving it to another file, starts the store from its default
 again.** The file and the name are its identity. A store you delete is forgotten.

@@ -104,8 +104,8 @@ between windows and on an empty workspace.
 `<Workspaces>` renders the wrapper once to find out where `<Contents/>` actually landed,
 then shows the whole wrapper as one `<panel>` and reserves a gap on every edge
 `<Contents/>` doesn't already touch: a `p-3` wrapper reserves a 12px gap on every side; a
-wrapper with no border at all reserves nothing, though its panel still shows behind the
-windows.
+wrapper whose `<Contents/>` fills it edge to edge reserves nothing, though its panel still
+shows behind the windows.
 
 Because the whole wrapper is one panel, a rounded corner or a shadow that spans two edges
 paints as one continuous design.
@@ -162,7 +162,7 @@ Every length here is a **logical** pixel, the same unit as `width` and `height` 
 
 That is not an oversight. i3's `cmd_gaps` begins with `logical_px(atoi(value))`, and
 `logical_px` is `ceil(dpi/96 × value)` when dpi/96 is 1.25 or more (120 DPI and up) and the identity below
-(`libi3/dpi.c`). i3's gap unit *is* the logical pixel, so scaling on the way in would only
-have to be undone on the way out — with different rounding. There is no physical-pixel
+(`libi3/dpi.c`). i3's gap unit *is* the logical pixel, and i3 scales it itself, so scaling it first would
+scale it twice. There is no physical-pixel
 path: i3's grammar accepts a trailing `px` keyword, but it is discarded, and `cmd_gaps`
 has no unit parameter.

@@ -4,7 +4,7 @@ description: List the workspaces of an i3 or sway session, switch between them, 
 template: service
 ---
 
-`tauler-i3` is a program that ships with Tauler. It prints the workspaces of an i3 or
+`tauler-i3` is a program from the Tauler project, installed on its own. It prints the workspaces of an i3 or
 sway session and switches to one when asked. A layout uses it as a
 [service](/docs/data/services/).
 
@@ -70,7 +70,7 @@ One JSON object per line:
 |---|---|
 | `dispatch.switchWorkspace({ workspace: "1: web" })` | focus that workspace |
 
-`focusWindow` is not handled: `tauler-i3` ignores it.
+`tauler-i3` ignores any other event.
 
 ## Settings it reads
 

@@ -94,7 +94,7 @@ and your tiled windows floating inside it.
 :::note
 Re-run that command whenever you change display scaling. The inset is measured in points,
 and on a notched Mac the notch is a fixed physical size — so a denser scaling fits *more*
-points inside it, and every one of those numbers moves.
+points inside it, and every value derived from it moves.
 
 Tauler should report the usable area itself and delete this whole step:
 [#416](https://github.com/kantord/tauler/issues/416).
@@ -133,7 +133,7 @@ window level (3); the menu bar sits at 24.
 ```
 
 Field names match [`tauler-i3`](/docs/data/tauler-i3/)'s, so
-a workspace strip written for i3 renders unchanged. Three differences: `urgent` is always
+a workspace strip written for i3 renders unchanged. One field is ordered differently: `focused_windows` follows AeroSpace's window list, not i3's focus order, so its first title is not the last focused window. Three more differences: `urgent` is always
 `false` (AeroSpace has no urgency hint), `visible` is extra — true for the workspace shown
 on each monitor — and `apps` is extra — the app names on that workspace, deduplicated,
 since per-workspace app icons are the usual AeroSpace bar idiom.
