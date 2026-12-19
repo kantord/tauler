@@ -143,10 +143,10 @@ The first line Tauler writes. It is one JSON object:
 
 A setting with the name of one of the keys above is replaced by Tauler's value.
 
-When its content changes, Tauler writes the new event as another line to the running
-program. That happens when the layout gives different settings, or when the primary
-screen or its size changes. `dpi` keeps the value it had when Tauler started. Read every
-`init` line, not only the first.
+When its content changes, Tauler stops the program and starts it again, and the new
+event is the first line the new run reads. That happens when the layout gives different
+settings, or when the primary screen or its size changes. `dpi` keeps the value it had
+when Tauler started. Each run of the program gets one `init` line, always the first.
 
 ### An event
 
