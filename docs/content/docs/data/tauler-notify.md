@@ -48,7 +48,7 @@ It is a real freedesktop notification daemon: it claims `org.freedesktop.Notific
 on the session bus, so applications send it notifications the usual way. Because it takes
 that D-Bus name, it replaces daemons like dunst or mako, and it cannot run beside them.
 If another daemon already owns the name, `tauler-notify` takes it over only when that
-daemon allows it. Otherwise it exits at startup with an error that starts with
+daemon allows it. Otherwise it exits at startup with an error that includes
 `D-Bus connection failed (session bus unavailable, or another daemon owns
 org.freedesktop.Notifications)`. Stop the other daemon first.
 
