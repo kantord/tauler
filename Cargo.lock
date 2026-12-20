@@ -129,9 +129,18 @@ dependencies = [
 
 [[package]]
 name = "alloc-no-stdlib"
-version = "2.0.4"
+version = "3.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "cc7bb162ec39d46ab1ca8c77bf72e890535becd1751bb45f64c597edb4c8c6b3"
+checksum = "c2fb6cfd47bf496ff64095c20eaba0c201404ee38714d4142fcfa1dc334fcc7a"
+
+[[package]]
+name = "alloc-stdlib"
+version = "0.3.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "0b5c1865780388bfa186411ab5f247819487fc4864c6e9c3106611fa347586e1"
+dependencies = [
+ "alloc-no-stdlib",
+]
 
 [[package]]
 name = "alloca"
@@ -880,11 +889,12 @@ dependencies = [
 
 [[package]]
 name = "brotli-decompressor"
-version = "5.0.3"
+version = "6.4.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3a32acac15fe1967bc3986b2a6347dffc965602354ea6f450ad07e8bfd253583"
+checksum = "968e28b51837a735d00f25c8d10cca6ab376cec4813a65bb8eab1bbce97502c2"
 dependencies = [
  "alloc-no-stdlib",
+ "alloc-stdlib",
 ]
 
 [[package]]
@@ -3434,9 +3444,9 @@ dependencies = [
 
 [[package]]
 name = "libz-rs-sys"
-version = "0.6.8"
+version = "0.6.10"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "434324ee61a8e4a05dd3fdf03d51c073ea7fdaf5a35b2ca33c4ca9f3f37def4a"
+checksum = "ae1ae09f984d016f5437f7520c3b3f74347b5999396fd4aac1f6a64924b4eaea"
 dependencies = [
  "zlib-rs",
 ]
@@ -5331,15 +5341,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "quick-xml"
-version = "0.42.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "41b1177fdf999d2321d3fb46ff47159d9c1fb9ad66a4879f8c50a0b504615e9b"
-dependencies = [
- "memchr",
-]
-
-[[package]]
 name = "quick_cache"
 version = "0.7.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -6673,9 +6674,9 @@ dependencies = [
 
 [[package]]
 name = "takumi"
-version = "2.22.1"
+version = "2.23.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "821d5da6c3a11a1ecae346f9eb953e45b2bf48f5e368cb958f9bf016fdb6a9b8"
+checksum = "3643f4aa127499a4348ee2d776b7cf1575471cbe961b7c4f269275a061c2ed32"
 dependencies = [
  "takumi-core",
  "takumi-raster",
@@ -6684,15 +6685,15 @@ dependencies = [
 
 [[package]]
 name = "takumi-core"
-version = "0.39.0"
+version = "0.40.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "240f49bac476ec186636b1a0925d116eaff5a2c1a86cf690f3b2ffbc2284ab07"
+checksum = "6005912dc03b255f658353ab007fcc2ed596e16a8e8410a0a8f871e50828a008"
 dependencies = [
  "bitflags 2.13.2",
- "bytemuck",
- "color",
+ "brotli-decompressor",
  "cssparser",
  "data-url",
+ "fdeflate",
  "gif",
  "harfrust 0.14.0",
  "icu_casemap",
@@ -6701,8 +6702,8 @@ dependencies = [
  "icu_segmenter",
  "image-webp",
  "imagesize",
- "kurbo",
  "libwebp-sys",
+ "libz-rs-sys",
  "log",
  "pastey 0.2.3",
  "phf",
@@ -6718,52 +6719,46 @@ dependencies = [
  "smallvec",
  "thin-vec",
  "thiserror 2.0.21",
- "tiny-skia 0.12.0",
  "typed-builder",
  "unicode-bidi",
- "wuff",
  "xxhash-rust",
+ "zlib-rs",
  "zune-core",
  "zune-jpeg",
 ]
 
 [[package]]
 name = "takumi-raster"
-version = "0.9.1"
+version = "0.10.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "1d5de2cdc43e831f0c9d403eb4709194530cb22f28273f85ce748fa0cfcb157c"
+checksum = "3ebf402c505813dfc4c05381bdd55c9d33b7aeedfa5d197da39006b543558d46"
 dependencies = [
  "bytemuck",
- "color",
  "gif",
  "image-webp",
  "jpeg-encoder",
  "libwebp-sys",
- "libz-rs-sys",
  "png",
  "rayon",
- "rustc-hash",
  "serde",
  "skrifa 0.48.0",
  "smallvec",
  "takumi-core",
- "tiny-skia 0.12.0",
  "typed-builder",
  "xxhash-rust",
- "zlib-rs",
 ]
 
 [[package]]
 name = "takumi-svg"
-version = "0.4.2"
+version = "0.5.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "6c06269aa308f40856b6b91dc14c3cf4baaaaa427602b88fe4ca7646526776e3"
+checksum = "29da6fe4393153ebb7b16bd48a832fea5d706d8860e6dbf6b70a8097b5946a58"
 dependencies = [
- "quick-xml 0.42.0",
+ "itoa",
  "rustc-hash",
  "takumi-core",
- "tiny-skia 0.12.0",
  "typed-builder",
+ "xxhash-rust",
 ]
 
 [[package]]
@@ -7996,7 +7991,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "338e30461b3a2b67d70eb30a6d89f8e0c93a833e07d2ae89085cd070c4a00ac0"
 dependencies = [
  "proc-macro2",
- "quick-xml 0.41.0",
+ "quick-xml",
  "quote",
 ]
 
@@ -8391,17 +8386,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3ad82d2a33cdc9674dc7465672f271e096168fcdbe0f799d9e6db8c5892679dc"
 
 [[package]]
-name = "wuff"
-version = "0.2.9"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "200a7b806377b65f1ff9a985874332f15357c87e5dd7855f35f06dade95b8b3d"
-dependencies = [
- "brotli-decompressor",
- "bytes",
- "flate2",
-]
-
-[[package]]
 name = "x11-dl"
 version = "2.21.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -8786,9 +8770,9 @@ dependencies = [
 
 [[package]]
 name = "zlib-rs"
-version = "0.6.8"
+version = "0.6.10"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b268e58e7c693d7c271f93ffc4ba3b380412554231c85bf61ca7af91042a4112"
+checksum = "7e4ed0bf7436019eef56a2c8f4a7a7b420b63852ef94040b93a82877682feb14"
 
 [[package]]
 name = "zmij"
