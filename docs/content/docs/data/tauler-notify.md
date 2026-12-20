@@ -46,8 +46,9 @@ cargo install tauler-notify
 
 It is a real freedesktop notification daemon: it claims `org.freedesktop.Notifications`
 on the session bus, so applications send it notifications the usual way. Because it takes
-that D-Bus name, it replaces daemons like dunst or mako. It cannot run beside them: if
-another daemon already owns the name, `tauler-notify` exits at startup and logs
+that D-Bus name, it replaces daemons like dunst or mako, and it cannot run beside them.
+If another daemon already owns the name, `tauler-notify` takes it over only when that
+daemon allows it. Otherwise it exits at startup with an error that includes
 `D-Bus connection failed (session bus unavailable, or another daemon owns
 org.freedesktop.Notifications)`. Stop the other daemon first.
 
@@ -97,7 +98,7 @@ Notifications expire on the timeout the client requests:
 
 - A client that asks for the server default (`-1`) gets 5 seconds.
 - A timeout of `0` means the notification never expires.
-- Any other value is taken as milliseconds.
+- A positive value is taken as milliseconds.
 
 When one expires it is removed from the list and `NotificationClosed` is emitted with
 reason 1 (expired). A client that calls `CloseNotification` gets reason 3 (closed).

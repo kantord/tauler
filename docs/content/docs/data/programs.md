@@ -40,7 +40,7 @@ export default function render() {
 
 Tauler starts the program with no arguments and connects to its standard input and
 output. It writes a startup event as the first line of input, then one line for each
-event the layout dispatches. Each line the program prints is the layout's new state.
+event the layout dispatches, except drag positions it drops (see the rules below). Each line the program prints is the layout's new state.
 There are no request ids and no replies: the program reads, changes what it holds, and
 prints the whole state again. It is the same exchange as a worker and `postMessage`,
 with lines of JSON in place of objects.
@@ -111,20 +111,20 @@ output reaches the layout late or never.
 **Print the whole state every time.** The layout keeps only the latest line, so a line
 that holds a part of the state replaces the rest.
 
-**Skip event types you do not know.** The startup event arrives first, with type `init`,
-and can arrive again. A program that stops on an unknown type stops at once.
+**Skip event types you do not know.** The startup event arrives first, with type `init`. A program that stops on an unknown type stops at once.
 
 **Print a line after you handle an event, when you can.** During a drag, Tauler sends
-the next position after the program prints. A program that prints nothing gets drag
-events about 25 times a second. See [the rules for dispatch](/docs/data/dispatch/#rules).
+the next position after the program prints, or after 40 ms without a line, and drops the
+positions in between. A program that prints nothing gets at most about 25 drag events a second, and the last
+position of a drag can reach it up to half a second late. See [the rules for dispatch](/docs/data/dispatch/#rules).
 
-**Exit when standard input closes.** That is how the program learns that Tauler is
-gone. A program that keeps running holds whatever it had claimed.
+**Exit on SIGTERM, and when standard input closes.** Tauler sends SIGTERM to stop the
+program, and SIGKILL 10 seconds later if it still runs. Standard input closes if Tauler
+dies. A program that keeps running holds whatever it had claimed.
 
 **Write logs to standard error.** Every line on standard output is taken as state.
 
-**Expect to be restarted.** Tauler starts the program again when it exits, when the
-layout file is saved, and when a run of the layout stops naming it and a later run names
+**Expect to be restarted.** Tauler starts the program again when it exits, when its startup event changes, when you save the layout file, and when a run of the layout stops naming it and a later run names
 it again. Save what must outlast that.
 
 ## Reference
@@ -136,16 +136,17 @@ The first line Tauler writes. It is one JSON object:
 | key | type | description |
 |---|---|---|
 | `type` | string | Always `"init"`. |
-| `output` | string | The name of the primary screen, such as `"DP-2"`. An empty string on Wayland. |
-| `dpi` | number | The DPI Tauler draws at. `96` on Wayland; the scale factor times 96 on macOS. |
-| `screen_width`, `screen_height` | number | The size of the primary screen, in logical pixels. |
+| `output` | string | The name of the primary screen, such as `"DP-2"`. On Wayland, an empty string until the compositor reports its screens. |
+| `dpi` | number | The DPI behind Tauler's default scale. A panel with `output` on X11 uses its screen's own density instead. Always `96` on Wayland, whatever the screen's scale; the scale factor times 96 on macOS. |
+| `screen_width`, `screen_height` | number | The size of the primary screen, in logical pixels. On Wayland, 1920 by 1080 until the compositor reports its screens. |
 | any other key | JSON | The settings the layout gave as `props`. |
 
 A setting with the name of one of the keys above is replaced by Tauler's value.
 
-Tauler writes the event again, with every key, when its content changes: when the layout
-gives different settings, or when the screen facts change. It does not write it again
-when nothing changed.
+When its content changes, Tauler stops the program and starts it again, and the new
+event is the first line the new run reads. That happens when the layout gives different
+settings, or when the primary screen or its size changes. `dpi` keeps the value it had
+when Tauler started. Each run of the program gets one `init` line, always the first.
 
 ### An event
 
@@ -164,9 +165,10 @@ Any JSON value on one line. The layout reads it as the first half of
   Print the state once at the start, or after the startup event, so the layout has it.
 - **When it updates.** Each line that differs from the last one runs the layout again.
 - **On errors.** When the program exits, with any status, Tauler starts it again within
-  about half a second and writes a new startup event. A line that is not JSON gives the
+  about half a second and writes a new startup event. A program that keeps exiting within
+  a second of starting waits longer each time, doubling from 0.2 seconds, up to a few seconds. A line that is not JSON gives the
   layout `null`.
-- **On a reload.** Saving the layout file stops the program and starts it again.
+- **On a reload.** Saving the layout file stops the program and starts it again, with a new startup event. Until it prints its next line, the layout's state is `null`. A save with an error keeps the old layout, and the program keeps running.
 
 ## Related
 

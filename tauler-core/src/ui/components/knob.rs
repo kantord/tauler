@@ -58,7 +58,7 @@ fn needle(degrees: f64) -> Node {
 /// array of them.
 ///
 /// ```jsx
-/// const [audio, dispatch] = useService("~/.cargo/bin/tauler-audio");
+/// const [audio, dispatch] = useService("~/bin/my-audio-service");
 ///
 /// <Knob
 ///   value={audio?.balance ?? 0}
@@ -76,7 +76,8 @@ fn needle(degrees: f64) -> Node {
 /// zero, so it never jumps to meet the pointer, and a fast flick and a slow drag that
 /// end in the same place give the same angle.
 ///
-/// The inner third is a hub that reports nothing. A bearing taken there is meaningless
+/// The middle of the dial, out to 30% of the way to the rim, is a hub that reports
+/// nothing. A bearing taken there is meaningless
 /// — undefined at the exact centre, and swinging through tens of degrees per pixel
 /// around it — so a press that lands in the hub, or a drag that wanders into it, is
 /// ignored rather than allowed to leap. Turn it by the rim.
@@ -89,9 +90,9 @@ fn needle(degrees: f64) -> Node {
 ///
 /// `step` defaults to 1 and rounds the *turn*, not the angle it lands on. Rounding the
 /// angle would move a press that has not travelled at all, and would shift the grid a
-/// little further every lap for a step that does not divide a circle. Rounding is also
-/// what keeps a turn from sending a message per pixel: a motion that produces the
-/// intents just sent is skipped.
+/// little further every lap for a step that does not divide a circle. A motion that
+/// produces the intents just sent is skipped, so a coarser `step` sends fewer
+/// messages.
 ///
 /// # JSX
 /// ```jsx

@@ -27,8 +27,9 @@ export default () => (
 
 ## How it works
 
-Everything else in a layout is built again from the current stream values on every run.
-A store is where you put what has to be remembered. You read it like any object and
+What the layout returns is built again from the current stream values on every run. A
+variable at the top of the file lasts until the file reloads, but changing it causes no
+run. A store is where you put what has to be remembered. You read it like any object and
 write it with a plain assignment, and a write from a handler makes the layout run again
 so the screen shows the new value. Tauler finds a store again by the file that declares
 it and the name of its `const`, so you never write a key for it, and two files can both
@@ -108,8 +109,10 @@ read the same stores your layout does:
 that must outlast a restart, [write a program](/docs/data/programs/) that saves it and
 use it as a [service](/docs/data/services/).
 
-**`store` is an import, not a global.** A file that calls it without
-`import { store } from "tauler"` fails to load, and the error says what to import.
+**`store` is an import, not a global.** A layout, or a `.jsx`, `.tsx`, `.ts` or
+`.mts` file, that calls it without `import { store } from "tauler"` fails to load, and the
+error says what to import. A plain `.js` file is not checked at load: the call throws
+`store is not defined` when it runs.
 
 **The call must be the whole value of a `const`.** `store(...)` in a `let`, as an array
 element, or returned from a function fails the load, with the file and the line. So does
@@ -119,7 +122,7 @@ a second argument. The name of the `const` is how Tauler finds the store again.
 booleans, `null`, arrays and objects.
 
 **A write from a handler causes one run.** Several handlers that write at once still
-cause one, and a handler that leaves every value as it was causes none. A handler that
+cause one, and a handler that writes only the values a store already holds causes none. A handler that
 only writes a store does not have to return events.
 
 **A write made while the layout runs causes no run.** It is kept, and shows on the next
@@ -129,7 +132,9 @@ run that something else causes. That is the place for bookkeeping that follows t
 
 **Hooks and draw code cannot write a store.** An assignment in a Unit's hook or in a
 `<D3Figure>`'s `draw` throws. A write does not run either of them sooner: a Unit sees
-the new value at its next Sweep, and a figure is drawn again when its `key` changes.
+the new value at its next Sweep, and a figure is drawn again when its `key` changes. In a
+layout that has no Unit yet, a Unit that a store write adds starts only when a stream
+value next changes.
 
 **Renaming the `const`, or moving it to another file, starts the store from its default
 again.** The file and the name are its identity. A store you delete is forgotten.
@@ -154,7 +159,7 @@ them.
 - **When it updates.** A write from a handler runs the layout again, once. A write
   during a run is kept without causing one.
 - **On errors.** A handler or a run that throws changes no store.
-- **On a reload.** A store keeps its value when the layout file is saved. A key you add
+- **On a reload.** A store keeps its value when the layout file is saved. A top-level key you add
   to the default appears with its default value, and the keys you already had keep
   theirs. Nothing survives a restart of Tauler.
 

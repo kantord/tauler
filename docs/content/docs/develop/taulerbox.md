@@ -1,5 +1,5 @@
 ---
-title: taulerbox
+title: Follow the taulerbox experiment
 description: An experiment in extremely early development. It does not work yet.
 ---
 

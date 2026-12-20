@@ -78,7 +78,7 @@ fn thumb(done: f64) -> Node {
 /// plain click sets the value too.
 ///
 /// ```jsx
-/// const [audio, dispatch] = useService("~/.cargo/bin/tauler-audio");
+/// const [audio, dispatch] = useService("~/bin/my-audio-service");
 ///
 /// <Slider
 ///   value={audio?.volume ?? 0}
@@ -105,7 +105,8 @@ fn thumb(done: f64) -> Node {
 /// # JSX
 /// ```jsx
 /// const dispatch = useDispatch("tauler-demo-volume");
-/// const volume = Number(useStringStream("tauler-demo-volume")) || 40;
+/// const raw = useStringStream("tauler-demo-volume");
+/// const volume = raw ? Number(raw) : 40;
 ///
 /// return (
 ///   <div class="flex flex-col gap-[6px] w-[200px]">

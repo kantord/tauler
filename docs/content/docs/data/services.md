@@ -73,8 +73,8 @@ function MuteButton() {
 
 ### Pass settings to the program
 
-Give `useService` a second argument. Tauler sends it to the program when it starts, and
-again when a value in it changes:
+Give `useService` a second argument. Tauler sends it to the program in the startup event.
+When a value in it changes, Tauler starts the program again with the new settings:
 
 ```jsx
 const [i3, dispatch] = useService("~/.cargo/bin/tauler-i3", {
@@ -84,7 +84,7 @@ const [i3, dispatch] = useService("~/.cargo/bin/tauler-i3", {
 
 ### Only read a service
 
-Take the first half of the pair, or call `useJSONStream` with the same `bin`:
+Take the first half of the pair. `useJSONStream` with the same `bin` sends no startup event, so a program that waits for one, such as tauler-i3, never prints:
 
 ```jsx
 const [notifications] = useService("~/.cargo/bin/tauler-notify");
@@ -111,14 +111,16 @@ prints next. Nothing is shown early, so there is one answer to "what is the volu
 or `useJSONStream` with the same `bin` and no script, they share one running program.
 
 **Settings from several calls are joined.** Each call adds its keys. When two calls give
-the same key, the first call in the run keeps it.
+the same key, the call that runs first keeps it. Children run before the component they
+are passed to: in `<Bar><Label /></Bar>`, `Label` runs first.
 
 **Tauler's own startup fields are kept over your settings.** A setting named `type`,
 `output`, `dpi`, `screen_width` or `screen_height` is replaced. See
 [the startup event](/docs/data/programs/#the-startup-event).
 
-**Call `useService` on every run.** A run that does not call it stops the program, and
-the program's state is lost unless it saved it. Starting to dispatch to a program that
+**Call `useService` on every run.** A run that calls neither `useService` nor `useDispatch` for that `bin` stops the program, or
+restarts it as a plain stream if `useJSONStream` still names it. Either way, the program's
+state is lost unless it saved it. Starting to dispatch to a program that
 was only read restarts it once, for the same reason.
 
 **The dispatch rules apply.** A click is always sent, and a drag sends the newest
@@ -131,7 +133,7 @@ position. See [the rules for dispatch](/docs/data/dispatch/#rules).
 | argument | type | description |
 |---|---|---|
 | `bin` | string | The program to run: a path, a name on `PATH`, or a path starting `~/`. It is run with no arguments. |
-| `props` | object, optional | Settings for the program, as JSON. Sent in the startup event, and again when they change. Settings equal to the last ones sent are not sent again. |
+| `props` | object, optional | Settings for the program, as JSON. Sent in the startup event. When they change, Tauler starts the program again with the new ones. Equal settings change nothing. |
 
 Returns `[state, dispatch]`:
 
@@ -150,17 +152,18 @@ written as a component whose child is a function. It still works: every prop oth
   from the last one.
 - **On errors.** A line that is not JSON makes `state` `null` until the next line that
   is. When the program exits, Tauler starts it again within about half a second and
-  sends a new startup event. `state` stays as it was until the new program prints.
+  sends a new startup event. A program that keeps exiting within a second of starting
+  waits longer each time, up to a few seconds. `state` stays as it was until the new program prints.
 - **On a reload.** Saving the layout file stops the program, clears `state` and starts
-  the program again.
+  the program again. A save that fails to load leaves the program and `state` as they were.
 
 ## Related
 
 - [Write a program a layout can control](/docs/data/programs/): what a service reads and
   prints.
 - [Show and switch i3 workspaces](/docs/data/tauler-i3/) and
-  [Show desktop notifications](/docs/data/tauler-notify/): two services that ship with
-  Tauler.
+  [Show desktop notifications](/docs/data/tauler-notify/): two services from the Tauler
+  project, each installed on its own with `cargo install`.
 - [Control components](/docs/components/#control-components): `<Slider>` and `<Knob>`
   show a service's value and dispatch to it.
 - [Share state across the layout](/docs/data/shared-stores/): for state no program needs
