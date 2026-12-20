@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.2](https://github.com/kantord/tauler/compare/tauler-core-v0.4.1...tauler-core-v0.4.2) - 2026-12-20
+
+### Fixed
+
+- *(deps)* update oxc crates to v0.163.0 ([#972](https://github.com/kantord/tauler/pull/972))
+- *(deps)* update oxc crates to v0.162.0 ([#968](https://github.com/kantord/tauler/pull/968))
+
+### Other
+
+- documentation improvements ([#976](https://github.com/kantord/tauler/pull/976))
+
 ## [0.4.1](https://github.com/kantord/tauler/compare/tauler-core-v0.4.0...tauler-core-v0.4.1) - 2026-12-09
 
 ### Fixed

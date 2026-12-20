@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.13.2](https://github.com/kantord/tauler/compare/tauler-configgen-v0.13.1...tauler-configgen-v0.13.2) - 2026-12-20
+
+### Fixed
+
+- *(deps)* update rust crate jsonschema to v0.66.1 ([#969](https://github.com/kantord/tauler/pull/969))
+
 ## [0.13.1](https://github.com/kantord/tauler/compare/tauler-configgen-v0.13.0...tauler-configgen-v0.13.1) - 2026-12-09
 
 ### Fixed
