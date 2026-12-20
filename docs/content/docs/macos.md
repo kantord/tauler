@@ -1,5 +1,5 @@
 ---
-title: macOS
+title: Run Tauler on macOS with AeroSpace
 description: Running Tauler on macOS with AeroSpace — experimental, and what to expect.
 ---
 
@@ -9,14 +9,13 @@ you already run [AeroSpace](https://nikitabobko.github.io/AeroSpace/) and enjoy 
 with it. If you want a status bar that simply works, use
 [SketchyBar](https://github.com/FelixKratz/SketchyBar).
 
-- **One measurement is manual.** You read the screen's top inset and paste the values it
-  implies into two files.
-  Under i3, `<I3Layout>` works the gaps out from your panel sizes.
+- **One measurement is manual.** You measure the screen's top inset and paste the
+  values it implies into two files.
 - **Native fullscreen is unhandled.** A window sent to its own Space with
   `macos-native-fullscreen` may not behave sensibly with Tauler.
-- **No end-to-end tests.** The Linux backend is tested end-to-end on every pull request. On
-  macOS, CI builds and lints Tauler and runs the tests that need no desktop, so regressions in
-  what you see on screen are found by you.
+- **No end-to-end tests.** On macOS, CI builds and lints Tauler and runs the tests that need
+  no desktop. Nothing checks what appears on screen, so you find those regressions. The
+  Linux backend is tested end-to-end on every pull request.
 - **AeroSpace is pre-1.0** and ships beta builds only.
 :::
 
@@ -64,7 +63,7 @@ cd tauler/examples/macos-aerospace
 cp -r home/. ~/
 ```
 
-## 3. Set the one manual number
+## 3. Measure the top inset
 
 AeroSpace lays windows out inside `NSScreen.visibleFrame`. The rail has to start at the
 same offset, or the two will not line up. This prints every value you need:
@@ -81,7 +80,26 @@ osascript -l JavaScript -e 'ObjC.import("AppKit"); var s = $.NSScreen.mainScreen
    "aerospace.toml:  outer.left = " + (148 - 10 + i)].join("\n")'
 ```
 
-Paste those values in, then:
+Paste them over the matching lines. In `~/.config/aerospace/aerospace.toml` that is the
+`[gaps]` block (the values shown are the example's):
+
+```toml
+[gaps]
+    inner.horizontal = 19
+    inner.vertical   = 19
+    outer.top        = 0
+    outer.bottom     = 38
+    outer.right      = 38
+    outer.left       = 176
+```
+
+In `~/.config/tauler/layout.op.mdx` it is one line:
+
+```js
+const MENU_BAR = 38;
+```
+
+Then reload both:
 
 ```sh
 aerospace reload-config
@@ -96,11 +114,12 @@ Re-run that command whenever you change display scaling. The inset is measured i
 and on a notched Mac the notch is a fixed physical size — so a denser scaling fits *more*
 points inside it, and every value derived from it moves.
 
-Tauler should report the usable area itself and delete this whole step:
+Under i3, `<I3Layout>` works the gaps out from your panel sizes. Tauler should report the
+usable area on macOS too and delete this whole step:
 [#416](https://github.com/kantord/tauler/issues/416).
 :::
 
-## Why it is shaped like that
+## Understand the gap values
 
 **The top inset is usually not the menu bar.** On a notched Mac it is the camera housing,
 and it is reserved whether the menu bar is hidden or not — auto-hiding buys you almost
@@ -121,7 +140,7 @@ workspace, and still vanish when you leave it.
 **The rail cannot cover a visible menu bar.** Even a panel with `above` sits at the floating
 window level (3); the menu bar sits at 24.
 
-## Workspace data
+## Read workspace data
 
 `tauler-aerospace` writes one JSON line whenever anything changes:
 
@@ -132,14 +151,18 @@ window level (3); the menu bar sits at 24.
 ]}
 ```
 
-Field names match [`tauler-i3`](/docs/data/tauler-i3/)'s, so
-a workspace strip written for i3 renders unchanged. One field is ordered differently: `focused_windows` follows AeroSpace's window list, not i3's focus order, so its first title is not the last focused window. Three more differences: `urgent` is always
-`false` (AeroSpace has no urgency hint), `visible` is extra — true for the workspace shown
-on each monitor — and `apps` is extra — the app names on that workspace, deduplicated,
-since per-workspace app icons are the usual AeroSpace bar idiom.
+Field names match [`tauler-i3`](/docs/data/tauler-i3/)'s, so a workspace strip written
+for i3 renders unchanged. Four fields differ:
 
-The list differs too. It holds every workspace AeroSpace knows, empty ones and those on other
-monitors included, so filter it before you draw it. The example keeps the occupied ones and
+| Field | Difference from `tauler-i3` |
+|---|---|
+| `focused_windows` | Follows AeroSpace's window list, not i3's focus order. Its first title is not the last focused window. |
+| `urgent` | Always `false`. AeroSpace has no urgency hint. |
+| `visible` | Extra. True for the workspace shown on each screen. |
+| `apps` | Extra. The app names on that workspace, deduplicated. Per-workspace app icons are the usual AeroSpace bar idiom. |
+
+The list differs too. It holds every workspace AeroSpace knows, empty ones and those on
+other screens included, so filter it before you draw it. The example keeps the occupied ones and
 the focused one: `workspaces.filter((w) => w.focused || w.focused_windows.length)`.
 
 Switching is an event, dispatched by a click:
@@ -153,7 +176,7 @@ const [state, aero] = useService("~/.cargo/bin/tauler-aerospace");
 See [Offload state to an external program](/docs/data/services/) for how a layout reads a
 program and dispatches to it.
 
-## Making it look like one application
+## Blend the rail into the wallpaper
 
 The example paints a full-screen `<wallpaper>`, then paints *the same gradient* inside the
 rail, offset so the two line up. With no border and no plate, the pills appear to sit
@@ -183,7 +206,7 @@ example fights that three ways: two 1px hatches at odd angles under 2% alpha, ra
 whose bands run across the linear ramp's, and a ramp that travels in hue as well as
 brightness.
 
-## Reporting problems
+## Report a problem
 
 Please do — with your AeroSpace version (`aerospace --version`), your `aerospace.toml`, and
 your layout file. [Issues](https://github.com/kantord/tauler/issues).

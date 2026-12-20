@@ -21,6 +21,20 @@
 //! way, and the reported angle wraps into 0–360 — which is exactly enough, because on a
 //! circle a sweep of +270° arrives where one of -90° does. What has no answer is "how
 //! many times round", and a knob with no `min` and no `max` never asks.
+//!
+//! ## Why it behaves as it does
+//!
+//! The hub ignores presses because a bearing taken there is meaningless: undefined at
+//! the exact centre, and swinging through tens of degrees per pixel around it. Ignoring
+//! it is better than letting the knob leap.
+//!
+//! `value` and the reported angle have deliberately different domains. `value` is
+//! drawn as given; what `on_change` reports wraps into 0–360, so a Service's stored
+//! number cannot drift out to thousands.
+//!
+//! `step` rounds the *turn*, not the angle it lands on. Rounding the angle would move a
+//! press that has not travelled at all, and would shift the grid a little further every
+//! lap for a step that does not divide a circle.
 
 use serde_json::{Map, Value};
 
@@ -50,49 +64,34 @@ fn needle(degrees: f64) -> Node {
     }
 }
 
-/// A rotary knob. Draws `value` as an angle in degrees — 0 points up, and the angle
-/// increases clockwise — and reports the angle you turn it to.
+/// A rotary knob. It draws `value` as an angle in degrees and reports the angle you
+/// turn it to. 0 points up, and the angle grows clockwise.
 ///
-/// It never remembers anything. `value` is read every tick from whatever owns it, and
-/// `on_change` receives the new angle and returns the intents to send — one, or an
-/// array of them.
+/// Like every [Control](/docs/components/#control-components), it keeps no value of its
+/// own: it draws `value` as given on every run, and `on_change` returns the events to
+/// send. Omit `on_change` and the knob still renders, but it is not interactive.
+/// That section also shows a knob wired to a program.
 ///
-/// ```jsx
-/// const [audio, dispatch] = useService("~/bin/my-audio-service");
+/// | prop | meaning |
+/// |---|---|
+/// | `value` | the angle to draw, in degrees. Drawn as given, so `450` and `-90` point where they say |
+/// | `step` | rounds the turn, not the angle it lands on. Defaults to 1 |
+/// | `on_change` | receives the new angle, always wrapped into 0–360, and returns one event or an array of them |
 ///
-/// <Knob
-///   value={audio?.balance ?? 0}
-///   step={5}
-///   on_change={deg => dispatch.setBalance({ deg })}
-/// />
-/// ```
+/// The knob measures how far you have turned it, not where on a scale you point. So it
+/// has no `min` and no `max`. Pressing it anywhere is a turn of zero, so it never jumps
+/// to meet the pointer. A fast flick and a slow drag that end in the same place give
+/// the same angle.
 ///
-/// The turn sets nothing locally: it sends intents, the Service changes the angle, and
-/// the next tick brings the new `value` back. Omit `on_change` and the knob still
-/// renders — it is simply not interactive.
+/// Turn it by the rim. The middle of the dial, out to 30% of the way to the rim, is a
+/// hub that reports nothing. A press in the hub, or a drag that wanders into it, is
+/// ignored.
 ///
-/// There is no `min` and no `max`, because the knob measures how far you have turned
-/// it rather than where on a scale you are pointing. Pressing it anywhere is a turn of
-/// zero, so it never jumps to meet the pointer, and a fast flick and a slow drag that
-/// end in the same place give the same angle.
+/// Turning past the top comes round rather than running off. The knob cannot report
+/// how many whole turns you made.
 ///
-/// The middle of the dial, out to 30% of the way to the rim, is a hub that reports
-/// nothing. A bearing taken there is meaningless
-/// — undefined at the exact centre, and swinging through tens of degrees per pixel
-/// around it — so a press that lands in the hub, or a drag that wanders into it, is
-/// ignored rather than allowed to leap. Turn it by the rim.
-///
-/// `value` and the reported angle have deliberately different domains. `value` is drawn
-/// as given, so `450` and `-90` point where they say. What `on_change` reports is always
-/// wrapped into 0–360, so turning past the top comes round rather than running off and a
-/// Service's stored number cannot drift out to thousands. What it cannot report is how
-/// many whole turns you made — there is no scale for them to mean anything on.
-///
-/// `step` defaults to 1 and rounds the *turn*, not the angle it lands on. Rounding the
-/// angle would move a press that has not travelled at all, and would shift the grid a
-/// little further every lap for a step that does not divide a circle. A motion that
-/// produces the intents just sent is skipped, so a coarser `step` sends fewer
-/// messages.
+/// A movement that produces the events just sent sends nothing, so a coarser `step`
+/// sends fewer events. See [Send fewer events](/docs/interaction/drags/#send-fewer-events).
 ///
 /// # JSX
 /// ```jsx

@@ -4,9 +4,9 @@ description: Turn the pointer's position into a value while the button is held.
 template: article
 ---
 
-Put `on_drag` on an element, and it receives the pointer on the press and as it moves,
-until the button is released. An element that turns that into a value is a
-**control**.
+You want a slider or a dial: hold the button, move the pointer, and a value follows. Put
+`on_drag` on an element, and it receives the pointer on the press and as it moves, until
+the button is released. An element that turns that into a value is a **control**.
 
 ```jsx
 import { store } from "tauler";
@@ -26,14 +26,12 @@ export default () => (
 
 ## How it works
 
-Pressing an element with `on_drag` captures the pointer: every movement until release
-goes to that element, whatever the pointer slides over, the way a slider on a web page
-works. Dragging off the panel does not stop the drag: the handler keeps getting where the pointer is. The handler
-receives two points, where the pointer is and where the button went down, both relative
-to the element. A control holds no value of its own. Its handler writes a
-[store](/docs/data/shared-stores/) or dispatches to a
-[service](/docs/data/services/), and the control draws whatever value comes back on the
-next run.
+Pressing an element with `on_drag` captures the pointer, the way a slider on a web page
+works. Every movement until release goes to that element, even off the panel. The handler
+receives two points, both relative to the element: where the pointer is, and where the
+button went down. A control holds no value of its own. Its handler writes a
+[store](/docs/data/shared-stores/) or dispatches to a [service](/docs/data/services/),
+and the control draws whatever value comes back on the next run.
 
 ## Common tasks
 
@@ -60,7 +58,7 @@ Return a list of events from the handler:
 
 ### Read how far the pointer has moved
 
-Subtract the press point. It needs no scale. `<Knob>` works the same way, but measures the angle turned around its centre since the press:
+Subtract the press point. It needs no scale:
 
 ```jsx
 <div on_drag={(p) => { dial.turn = p.x - p.press_x; }} />
@@ -76,7 +74,7 @@ const level = Math.max(0, Math.min(100, Math.round(p.x / p.width * 100)));
 
 ### Send fewer events
 
-Round to a step. A movement that produces the events just sent sends nothing:
+Round to a step:
 
 ```jsx
 <div on_drag={(p) => [lights.setLevel({ level: Math.round(p.x / p.width * 20) * 5 })]} />
@@ -84,33 +82,43 @@ Round to a step. A movement that produces the events just sent sends nothing:
 
 ## Rules
 
-**A control never holds its value.** It shows the value you pass in, read on every run
-from the store or service that owns it. A press changes what you see only once the
-owner has the new value.
+**Pass a control its value on every run.** A control never holds its value. It shows the
+value you pass in, read from the store or service that owns it. A press changes what you
+see only once the owner has the new value.
 
-**`on_drag` fires on the press too.** A plain click with no movement still does
-something, so a control needs only one handler. Leave `on_drag` off buttons: a button needs
-only `on_click`, which also fires on the press.
+**Give a control one handler.** `on_drag` fires on the press too, so a plain click with no
+movement still does something.
 
-**The position is not clamped.** `p.x` and `p.y` are negative above or left of the
-element, and larger than `width` or `height` beyond it.
+**Leave `on_drag` off buttons.** A button needs only `on_click`, which also fires on the
+press.
 
-**There is no speed and no per-movement delta.** The two points are the whole story, so
-the same gesture gives the same result however fast you made it.
+**Clamp the position yourself.** Tauler does not. `p.x` and `p.y` are negative above or
+left of the element, and larger than `width` or `height` beyond it.
 
-**A drag sends an event only when the value changes.** Nothing is dispatched when a movement
-produces the events that were just sent. A `step` keeps that number small.
+**Measure from the press point.** There is no speed and no per-movement delta. The two
+points are the whole story, so the same gesture gives the same result however fast you
+made it.
 
-**A drag sends the newest position, not every position.** A slow program gets fewer
-positions. See [the rules for dispatch](/docs/data/dispatch/#rules).
+**Use a `step` to send fewer events.** A drag sends an event only when the value changes
+(see [Behaviour](#behaviour)), so a coarser value means fewer events.
 
-**Dragging works on X11 only for now.** On Wayland and macOS no movement is reported, so
-a slider still works as click-to-set, and a knob, which reads only the movement, never
-turns there, and a `<ScrollArea>` or `<ScrollBar>` cannot be scrolled by dragging.
+**Expect only the newest position to arrive.** A drag sends the newest position, not
+every position, and a slow program gets fewer positions. See
+[the dispatch Behaviour](/docs/data/dispatch/#behaviour) for the timing.
 
-**The block-level and topmost-element rules for clicks apply.** See
-[the rules for clicks](/docs/interaction/clicks/#rules). A screen reader cannot reach
-`on_drag`.
+**Do not count on movement outside X11.** Dragging works on X11 only for now. On Wayland
+and macOS no movement is reported, so each control does less:
+
+| control | on Wayland and macOS |
+|---|---|
+| `<Slider>` | still works as click-to-set |
+| `<Knob>` | never turns, because it reads only the movement |
+| `<ScrollArea>`, `<ScrollBar>` | cannot be scrolled by dragging |
+
+**Put `on_drag` where a click would land.** The block-level and topmost-element rules for
+clicks apply. See [the rules for clicks](/docs/interaction/clicks/#rules).
+
+**Do not rely on a drag for a screen reader.** A screen reader cannot reach `on_drag`.
 
 ## Reference
 
@@ -118,31 +126,31 @@ turns there, and a `<ScrollArea>` or `<ScrollBar>` cannot be scrolled by draggin
 
 | form | type | what it does |
 |---|---|---|
-| function | `(p) => events \| undefined` | called on the press and on each movement; the list it returns, if any, is sent. On a movement it is skipped if it repeats the last one sent in that drag |
+| function | `(p) => events \| undefined` | called on the press and on each movement; the list it returns, if any, is sent (see [Behaviour](#behaviour) for movements that send nothing) |
 | array | a list of events | sent on the press; the same list is not sent again on movement |
 
-The pointer `p`, **relative to the element**, in CSS pixels:
-
-| field | meaning |
-|---|---|
-| `p.x`, `p.y` | offset from the element's top-left. **Negative** above or left of it, and past `width`/`height` beyond it |
-| `p.press_x`, `p.press_y` | where the button went down, in the same coordinates. Subtract to get how far the drag has come; on the press itself it equals `p.x`, `p.y` |
-| `p.width`, `p.height` | the element's size. For a rotated or scaled element, the size of the upright box around it |
-| `p.buttons` | bitmask of held buttons, `1` for primary |
+The handler receives the same pointer `p` as an `on_click` function, **relative to the
+element**, in CSS pixels; [Do something on a click](/docs/interaction/clicks/#reference)
+lists its fields. During a drag, `p.x` and `p.y` follow the pointer and may lie outside
+the element. `p.press_x` and `p.press_y` stay where the button went down. Subtract them to
+get how far the drag has come. On the press itself they equal `p.x` and `p.y`.
 
 ### Behaviour
 
 - **Before the first value.** The handler runs on the press, before any movement.
-- **When it updates.** The layout runs again when the handler changed a store, or when the
-  program it dispatched to prints a line that differs from its last one. The drag keeps going to the element that
-  was pressed across those runs.
+- **When it updates.** The layout runs again when the handler changed a store, or when
+  the program it dispatched to prints a line that differs from its last one. The drag
+  keeps going to the element that was pressed across those runs.
+- **During a drag.** A movement whose handler returns the same events as the last ones
+  sent in that drag sends nothing.
 - **On errors.** A handler that throws is logged once and that movement does nothing.
 - **On a reload.** If the layout reloads in the middle of a drag, the drag does nothing
   more until you release the button. A reload that fails leaves the drag going.
 
 ## Related
 
-- [Do something on a click](/docs/interaction/clicks/): the two forms of a handler.
+- [Do something on a click](/docs/interaction/clicks/): the two forms of a handler, and
+  the pointer's fields.
 - [Control components](/docs/components/#control-components): `<Slider>`, `<Knob>` and
   `<ScrollArea>`, and position against displacement.
 - [Share state across the layout](/docs/data/shared-stores/) and

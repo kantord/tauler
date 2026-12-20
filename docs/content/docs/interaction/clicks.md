@@ -4,9 +4,9 @@ description: Put a handler on an element so that a click sends an event or chang
 template: article
 ---
 
-Put `on_click` on an element, and a click on it does one of two things: it sends events
-to other programs, changes a value the layout keeps, or both. The value of `on_click` is a
-**handler**.
+You want a part of your panel to react when you click it. Put `on_click` on an element,
+and a click on it sends events to other programs, changes a value the layout keeps, or
+both. The value of `on_click` is a **handler**.
 
 ```jsx
 import { store } from "tauler";
@@ -27,17 +27,17 @@ export default () => (
 A handler has two forms. An array is a list of events, built ahead of time with
 [`useDispatch`](/docs/data/dispatch/), and a click sends them as they stand. A function
 is called when the click happens: it can write a [store](/docs/data/shared-stores/), and
-it can return a list of events to send. On a click, Tauler finds the topmost element
-painted over that point that carries a handler, and runs its handlers: `on_click`, and `on_drag` if it has
-one. Nothing beneath it runs. The click
-itself changes nothing on screen: the layout runs again when a store changes, or
+it can return a list of events to send. On a click, Tauler runs the handler of the
+topmost element painted over that point that carries one. Nothing beneath it runs. The
+click itself changes nothing on screen: the layout runs again when a store changes, or
 when a program prints a line that differs from its last one.
 
 ## Common tasks
 
 ### Send an event
 
-Give an array of events:
+Give an array of events. The core example has no program to send to, so this one uses
+`tauler-i3`:
 
 ```jsx
 const [i3, dispatch] = useService("~/.cargo/bin/tauler-i3");
@@ -61,10 +61,10 @@ on_click={[
 
 ### Change a value the layout keeps
 
-Give a function that writes a store. It returns nothing:
+Give a function that writes a store. It returns nothing. This one resets the count:
 
 ```jsx
-<div on_click={() => { desk.open = !desk.open; }}>menu</div>
+<div on_click={() => { desk.clicks = 0; }}>reset</div>
 ```
 
 ### Decide what to send when the click happens
@@ -75,11 +75,20 @@ Give a function that returns the list. It receives the pointer:
 <div class="h-2 w-full" on_click={(p) => [player.seek({ fraction: p.x / p.width })]} />
 ```
 
+### React to the right button only
+
+Give a function that tests `p.buttons`, where `2` is the secondary button. On Wayland the
+test never passes; see [Reference](#reference):
+
+```jsx
+<div on_click={(p) => { if (p.buttons & 2) desk.clicks += 1; }}>clicked {desk.clicks} times</div>
+```
+
 ### Make a click reach a screen reader
 
-On Linux, add `role="button"`, and a label when the text is not what a person should hear.
-On macOS, a screen reader cannot reach a click. See
-[Accessibility](/docs/accessibility/):
+Add `role="button"`, and an `aria-label` when the text is not what a person should hear.
+[Accessibility](/docs/accessibility/#know-the-scope) says where a screen reader can reach
+it:
 
 ```jsx
 <div role="button" aria-label="Mute" on_click={[audio.mute()]}>🔇</div>
@@ -111,28 +120,19 @@ WARN on_click on a node that is never painted on its own — inline elements
      node=<span id="pr-count" class="text-[11px]">
 ```
 
-**The topmost painted element with a handler takes the click.** An element counts as
-carrying a handler if it has `on_click` or `on_drag`, so an element that only drags
-still covers a clickable one beneath it. Nothing passes the click on to the elements
-below.
+**Do not cover a clickable element with another handler.** Only the topmost painted
+element that carries a handler takes the click. Nothing passes the click on to the
+elements below. `on_drag` counts as a handler, so an element that only drags still covers
+a clickable one beneath it.
 
 **Reach for the array unless you need the pointer or a store.** The array is data and
 cannot fail when the click happens.
 
-**A handler that throws does nothing.** It is logged once, no event is sent, and every
-store is left as it was.
+**Check `p.buttons` to act on one button.** Every mouse button runs `on_click`. See
+[React to the right button only](#react-to-the-right-button-only).
 
-**Events are sent as written.** Each event goes to its own program as one line of JSON,
-with nothing wrapped around it, so a program sees only the events it knows and never
-learns that a click caused one. Events for different programs are delivered separately
-and in no promised order. An event for a program the layout has not named is logged and
-skipped, and the others are still sent.
-
-**On Linux, a wallpaper takes no clicks.** There, handlers work in a `<panel>` only. On macOS a
+**Put handlers in a `<panel>`.** On Linux a wallpaper takes no clicks. On macOS a
 wallpaper is a window of its own, so a click on it does reach its handlers.
-
-**Scroll wheel motion is not a click.** X11 reports it as button presses 4 to 7, and
-those are dropped.
 
 ## Reference
 
@@ -150,15 +150,23 @@ The function receives the pointer, **relative to the element**, in CSS pixels:
 | `p.x`, `p.y` | offset from the element's top-left; for a rotated or scaled element, from the top-left of its bounding box |
 | `p.press_x`, `p.press_y` | where the button went down; on a click, equal to `p.x`, `p.y` |
 | `p.width`, `p.height` | the element's size; for a rotated or scaled element, the size of its bounding box |
-| `p.buttons` | bitmask of held buttons: `1` primary, `2` secondary, `4` middle; on Wayland always `1`, whichever button was pressed; `undefined` in a browser preview. Any button press runs `on_click`, so check this field to act on one button only |
+| `p.buttons` | bitmask of held buttons: `1` primary, `2` secondary, `4` middle; on Wayland always `1`, whichever button was pressed; `undefined` in a browser preview |
 
 ### Behaviour
 
 - **Before the first value.** A handler works from the first run.
+- **On a click.** An element with both `on_click` and `on_drag` runs both. Each event
+  goes only to its own program, as one line of JSON with nothing wrapped around it, so a
+  program never learns that a click caused it. Events for different programs are
+  delivered separately and in no promised order. An event for a program the layout has
+  not named is skipped; see [Send events to an external program](/docs/data/dispatch/#rules).
+- **On the scroll wheel.** Scroll wheel motion is not a click. X11 reports it as button
+  presses 4 to 7, and those are dropped.
 - **When it updates.** A click causes a run of the layout only through what it changes: a
   store change causes one, and an event causes one when its program prints a line that
   differs from its last one.
-- **On errors.** A handler that throws is logged once, sends nothing and writes nothing.
+- **On errors.** A handler that throws is logged once. It sends no event, and every store
+  is left as it was.
 - **On a reload.** Handlers are built again on every run, so a saved layout file's
   handlers apply from its first run.
 
