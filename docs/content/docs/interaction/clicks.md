@@ -150,7 +150,7 @@ The function receives the pointer, **relative to the element**, in CSS pixels:
 | `p.x`, `p.y` | offset from the element's top-left; for a rotated or scaled element, from the top-left of its bounding box |
 | `p.press_x`, `p.press_y` | where the button went down; on a click, equal to `p.x`, `p.y` |
 | `p.width`, `p.height` | the element's size; for a rotated or scaled element, the size of its bounding box |
-| `p.buttons` | bitmask of held buttons: `1` primary, `2` secondary, `4` middle; on Wayland always `1`, whichever button was pressed; `undefined` in a browser preview. Any button press runs `on_click`, so check this field to act on one button only |
+| `p.buttons` | bitmask of held buttons: `1` primary, `2` secondary, `4` middle; on Wayland, only the button just pressed, not others already held; `undefined` in a browser preview. Any button press runs `on_click`, so check this field to act on one button only |
 
 ### Behaviour
 

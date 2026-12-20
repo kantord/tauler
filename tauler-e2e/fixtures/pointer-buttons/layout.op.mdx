@@ -1,0 +1,26 @@
+---
+---
+{/*
+Scenario: one top bar whose colour says which mouse button was last pressed on
+it, as `p.buttons` reported it. Grey before any press, green for 1 (primary),
+red for 2 (secondary), blue for 4 (auxiliary), white for anything else.
+The expected colours live in tauler-e2e/tests/scenarios.rs.
+*/}
+import { store } from "tauler";
+
+const s = store({ buttons: -1 });
+
+const COLOURS = { "-1": "#808080", 1: "#00ff00", 2: "#ff0000", 4: "#0000ff" };
+
+export default function render() {
+  return (
+    <root>
+      <panel id="bar" anchor="top" width={ctx.screen_width} height={32}>
+        <div
+          style={{ width: "100%", height: "100%", backgroundColor: COLOURS[s.buttons] ?? "#ffffff" }}
+          on_click={(p) => { s.buttons = p.buttons; }}
+        />
+      </panel>
+    </root>
+  );
+}

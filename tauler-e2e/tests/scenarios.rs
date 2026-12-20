@@ -1142,6 +1142,43 @@ fn panel_over_wallpaper_on_sway() -> Result<()> {
     panel_over_wallpaper(Backend::Sway)
 }
 
+/// A press on a Wayland panel reaches `on_click` with the button that was
+/// pressed in `p.buttons`. Before the fix every press arrived as `1`, so a right
+/// or middle click looked like a primary one.
+#[test]
+#[ignore = "needs Docker and `just e2e-image`"]
+fn each_mouse_button_reaches_on_click_on_sway() -> Result<()> {
+    const GREY: [u8; 3] = [0x80, 0x80, 0x80];
+    let desktop = Desktop::start_on(Backend::Sway, "pointer-buttons", Screen::default())?;
+    let screen = desktop.screen();
+    let (x, y) = (100, 16);
+    let bar_is = |want: [u8; 3], what: &str| {
+        wait_for(&format!("the bar to turn {what}"), || {
+            let got = rgb_at(&desktop.capture_now()?, x, y)?;
+            anyhow::ensure!(got == want, "({x}, {y}) is {got:?}, not {want:?}");
+            Ok(())
+        })
+        .map_err(|e| anyhow::anyhow!("{e}\n--- tauler.log ---\n{}", desktop.tauler_log()))
+    };
+
+    bar_is(GREY, "grey (no press yet)")?;
+    for (button, want, what) in [
+        ("right", [0xff, 0, 0], "red (buttons=2)"),
+        ("middle", [0, 0, 0xff], "blue (buttons=4)"),
+        ("left", [0, 0xff, 0], "green (buttons=1)"),
+    ] {
+        let (sx, sy, w, h) = (
+            x.to_string(),
+            y.to_string(),
+            screen.width.to_string(),
+            screen.height.to_string(),
+        );
+        desktop.exec(&["e2e-pointer", &sx, &sy, &w, &h, button])?;
+        bar_is(want, what)?;
+    }
+    Ok(())
+}
+
 /// The same fixture must paint the same picture on both desktops, to the pixel.
 ///
 /// The frames are taken once the d3 chart in the panel has drawn on both, so
