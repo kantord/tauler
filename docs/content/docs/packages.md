@@ -1,10 +1,11 @@
 ---
-title: Packages
-description: Importing a shared component straight from a git repository — auto-fetched, pinned by a lockfile, updated on request.
+title: Import a component from GitHub
+description: Import a shared component straight from a git repository, fetched on first use, pinned by a lockfile and updated on request.
 ---
 
-A layout file can import a component directly from a public GitHub repository, no
-install step:
+You want a component someone else wrote, without copying their code into your layout.
+Import it from a public GitHub repository with an `@gh/owner/repo` path. There is no
+install step. Such a repository is a **Package**:
 
 ```jsx
 import { WeatherCard } from "@gh/someone/tauler-weather";
@@ -20,10 +21,12 @@ export default function render() {
 }
 ```
 
-The first time a layout imports `@gh/owner/repo`, Tauler clones it, pins it to whatever
-commit is current, and writes that pin to a lockfile next to the layout file —
-`tauler-pkg.lock`. Every later run reads the same pin, so your layout never silently changes
-because upstream pushed a new commit.
+## Pin a Package with the lockfile
+
+**The first import of a Package pins it.** The first time a layout imports
+`@gh/owner/repo`, Tauler clones it and pins it to the commit that is current. It writes
+that pin to a lockfile next to the layout file, `tauler-pkg.lock`. Every later run reads
+the same pin. Your layout never changes because upstream pushed a new commit.
 
 The lockfile is plain YAML. Commit it to your dotfiles repo alongside `layout.op.mdx`:
 
@@ -33,21 +36,23 @@ someone/tauler-weather:
   development: false
 ```
 
-## Updating a pin
+## Update a pin [#updating-a-pin]
 
 ```
 tauler pkg update
 ```
 
-Re-resolves every pinned Package to its repository's current commit, fetches whatever changed,
-and rewrites the lockfile. Nothing updates a pin on its own — a Package only ever moves
-when you run this.
+**A Package moves only when you run this command.** Nothing updates a pin on its own.
+The command re-resolves every pinned Package to its repository's current commit. It
+clones each pinned Package again, whether or not it changed, and rewrites the lockfile, even when no pin moved.
 
-## Working on a Package yourself
+**`tauler pkg update` does not touch a running Tauler.** The new commit, and any program
+it carries, start on the next reload, such as saving the layout file.
 
-If you're the one maintaining `someone/tauler-weather`, pinning to a commit gets in the
-way — you want Tauler to use a checkout you can edit, not a locked snapshot. Mark the
-entry `development: true` by hand:
+## Work on a Package yourself [#working-on-a-package-yourself]
+
+If you maintain `someone/tauler-weather`, a pin to a commit gets in the way. You want
+Tauler to use a checkout you can edit. Mark the entry `development: true` by hand:
 
 ```yaml
 someone/tauler-weather:
@@ -55,25 +60,18 @@ someone/tauler-weather:
   development: true
 ```
 
-Tauler clones the default branch once into its own cache, under
-`~/.cache/tauler/pkg/gh/someone/tauler-weather/development-…`, and leaves it alone
-from then on — no pin enforced, never touched by `tauler pkg update`. Edit the files
-in that directory: Tauler does not read a clone you made yourself. Push your changes
-before you move the lockfile or upgrade Tauler, because either one can make Tauler
-start a fresh clone in a new directory.
+**Edit the copy in Tauler's cache.** Tauler does not read a clone you made yourself. It
+clones the default branch once, under
+`~/.cache/tauler/pkg/gh/someone/tauler-weather/development-…`. From then on it leaves
+that directory alone. No pin is enforced, and `tauler pkg update` never touches it.
 
-## What importing a Package means
+**Push your changes before you move the lockfile or upgrade Tauler.** Either one can make
+Tauler start a fresh clone in a new directory.
 
-A `@gh/owner/repo` import runs with the same trust as your own layout file — the
-same access to `sh` and everything else a layout file can reach. Importing one is
-the same kind of decision as pasting its code into your own layout, or installing
-any other package that runs code you haven't read. Only pull in a Package whose
-source you trust.
+## Ship a program with a Package [#shipping-a-program-with-a-package]
 
-## Shipping a program with a Package
-
-A Package can carry the program its component runs. Put it in the repository next to
-the component and name it through `import.meta.dirname`, the directory of the file
+A Package can carry the program its component runs. Put the program in the repository
+next to the component. Name it through `import.meta.dirname`, the directory of the file
 that reads it:
 
 ```
@@ -93,19 +91,23 @@ export function Volume({ bin = DEFAULT_BIN }) {
 }
 ```
 
-`import.meta.dirname` points into the Package's checkout (the pinned commit, or your
-development clone), so the program always matches the component that runs it. Nobody has to copy anything out of Tauler's
-cache. `tauler pkg update` does not touch a running Tauler: the new commit, and the
-program from it, start on the next reload, such as saving the layout file.
+`import.meta.dirname` points into the Package's checkout: the pinned commit, or your
+development clone. So the program always matches the component that runs it.
 
-Commit the program with its executable bit set (`chmod +x bin/tauler-volume`, then
-`git add`). Packages are fetched with `git`, which keeps that bit.
+**Commit the program with its executable bit set.** Run `chmod +x bin/tauler-volume`,
+then `git add`. Packages are fetched with `git`, which keeps that bit.
 
-`import.meta.dirname` is `undefined` where there is no file on disk, such as a browser
-preview. Give it a fallback if your component must render there too:
+**Give `import.meta.dirname` a fallback if your component must render without a file on
+disk.** It is `undefined` there, for example in a browser preview:
 
 ```jsx
 export const DEFAULT_BIN = import.meta.dirname
   ? `${import.meta.dirname}/../bin/tauler-volume`
   : "~/.local/bin/tauler-volume";
 ```
+
+## Import only code you trust
+
+**A Package runs with your layout file's full access, `sh` included.** Importing one is
+the same decision as pasting its code into your own layout. Only import a Package whose
+source you trust.

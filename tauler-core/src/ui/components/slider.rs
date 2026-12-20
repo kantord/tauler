@@ -69,38 +69,31 @@ fn thumb(done: f64) -> Node {
     rsx! { <div class="h-[14px] w-[14px] rounded-full bg-background border border-primary" style={style} /> }
 }
 
-/// A horizontal slider. Draws `value` within `min`–`max`, and reports where you
-/// press or drag.
+/// A horizontal slider. It draws `value` within `min`–`max` and reports where you press
+/// or drag. Pressing counts as the first drag event, so a plain click sets the value
+/// too.
 ///
-/// It never remembers anything. `value` is read every tick from whatever owns it,
-/// and `on_change` receives the value under the pointer and returns the intents to
-/// send — one, or an array of them. Pressing counts as the first drag event, so a
-/// plain click sets the value too.
+/// Like every [Control](/docs/components/#control-components), it keeps no value of its
+/// own: it draws `value` as given on every run, and `on_change` returns the events to
+/// send. Omit `on_change` and the slider still renders, but it is not interactive.
+/// That section also shows a slider wired to a program.
 ///
-/// ```jsx
-/// const [audio, dispatch] = useService("~/bin/my-audio-service");
+/// | prop | meaning |
+/// |---|---|
+/// | `value` | the value to draw |
+/// | `min` | the value at the left end. Defaults to 0 |
+/// | `max` | the value at the right end. Defaults to 100 |
+/// | `step` | rounds the reported value. Defaults to 1 |
+/// | `on_change` | receives the value under the pointer and returns one event or an array of them |
 ///
-/// <Slider
-///   value={audio?.volume ?? 0}
-///   step={5}
-///   on_change={v => dispatch.setVolume({ volume: v })}
-/// />
-/// ```
+/// A movement that produces the events just sent sends nothing, so `step` also keeps a
+/// drag from sending an event per pixel. See
+/// [Send fewer events](/docs/interaction/drags/#send-fewer-events).
 ///
-/// The drag sets nothing locally: it sends intents, the Service changes the volume,
-/// and the next tick brings the new `value` back. Omit `on_change` and the slider
-/// still renders — it is simply not interactive.
-///
-/// `min` defaults to 0, `max` to 100, and `step` to 1. `step` rounds the reported
-/// value, which is also what keeps a drag from sending a message per pixel: a motion
-/// that produces the intents just sent is skipped.
-///
-/// The example below names a Service, `tauler-demo-volume`, that you will not have —
-/// pasted as it stands it renders a slider that does not move. It names one anyway,
-/// because a slider with a literal `value` and no source would show you a control
-/// holding its own state, which is the one thing this component does not do. On this
-/// page the Service is a few lines of JavaScript in the browser rather than a
-/// subprocess; the layout file cannot tell the difference, and that is the point.
+/// The example below reads `tauler-demo-volume`. On this page that is a few lines of
+/// JavaScript in the browser, not a subprocess, and the layout file cannot tell the
+/// difference. You do not have it: pasted as it stands, the example renders a slider
+/// that does not move. In your layout, name your own service.
 ///
 /// # JSX
 /// ```jsx

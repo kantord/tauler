@@ -4,8 +4,10 @@ description: Show a value that another program holds, and change it from the lay
 template: article
 ---
 
-Name a program, and the layout gets the state it prints and a way to send it events. A
-program that holds state for the layout like this is a **service**.
+You want your panel to show a value that another program holds, such as the volume, and
+to change it from the layout. Name the program, and the layout gets the state it prints
+and a way to send it events. A program that holds state for the layout like this is a
+**service**.
 
 The layout:
 
@@ -49,9 +51,8 @@ the same program. `useService` returns the pair `[state, dispatch]`, the shape o
 `const [state, dispatch] = useReducer(...)`, with the reducer in another program. The
 state is the latest line the program printed, parsed as JSON. A dispatch gets no reply:
 the program changes its state, prints it, and the layout runs again with the new value.
-The layout holds no copy, so the slider above shows the volume the program reported, and
-it moves only when the program says the volume changed. The state can also change
-without you, when something else changes the volume and the program prints it.
+The layout holds no copy, so the slider above moves only when the program prints a new
+volume, whether you dragged it or something else changed the volume.
 
 ## Common tasks
 
@@ -73,8 +74,10 @@ function MuteButton() {
 
 ### Pass settings to the program
 
-Give `useService` a second argument. Tauler sends it to the program in the startup event.
-When a value in it changes, Tauler starts the program again with the new settings:
+Give `useService` a second argument. The volume program reads no settings, so this
+example uses `tauler-i3`, which does. Tauler sends the settings to the program in the
+startup event. When a value in them changes, Tauler starts the program again with the new
+settings:
 
 ```jsx
 const [i3, dispatch] = useService("~/.cargo/bin/tauler-i3", {
@@ -84,44 +87,48 @@ const [i3, dispatch] = useService("~/.cargo/bin/tauler-i3", {
 
 ### Only read a service
 
-Take the first half of the pair. `useJSONStream` with the same `bin` sends no startup event, so a program that waits for one, such as tauler-i3, never prints:
+Take the first half of the pair:
 
 ```jsx
-const [notifications] = useService("~/.cargo/bin/tauler-notify");
+const [audio] = useService("~/.config/tauler/bin/volume");
 ```
+
+Do not switch to `useJSONStream`. It sends no startup event, so a program that waits for
+one, such as `tauler-i3`, never prints.
 
 ### Combine two services
 
-Both values are plain variables in the same function:
+Call `useService` once for each program. Both values are plain variables in the same
+function:
 
 ```jsx
-const [i3] = useService("~/.cargo/bin/tauler-i3");
+const [audio] = useService("~/.config/tauler/bin/volume");
 const [notify] = useService("~/.cargo/bin/tauler-notify");
 
 const busy = (notify?.notifications ?? []).length > 0;
-const focused = i3?.workspaces?.find((ws) => ws.focused);
+const loud = (audio?.volume ?? 0) > 80;
 ```
 
 ## Rules
 
-**The layout never changes the state itself.** It dispatches, and shows what the program
+**Let the program change the state.** The layout dispatches, and shows what the program
 prints next. Nothing is shown early, so there is one answer to "what is the volume".
 
-**One `bin` is one program.** However many components call `useService`, `useDispatch`
-or `useJSONStream` with the same `bin` and no script, they share one running program.
+**Name the same `bin` wherever you need the program.** However many components call
+`useService`, `useDispatch` or `useJSONStream` with the same `bin` and no script, they
+share one running program.
 
-**Settings from several calls are joined.** Each call adds its keys. When two calls give
-the same key, the call that runs first keeps it. Children run before the component they
-are passed to: in `<Bar><Label /></Bar>`, `Label` runs first.
+**Give each setting in one call only.** Settings from several calls are joined: each call
+adds its keys. When two calls give the same key, only one of them keeps it. See
+[`useService`](#useservicebin-props) for which one.
 
-**Tauler's own startup fields are kept over your settings.** A setting named `type`,
-`output`, `dpi`, `screen_width` or `screen_height` is replaced. See
+**Do not name a setting after a startup field.** A setting named `type`, `output`, `dpi`,
+`screen_width` or `screen_height` is replaced by Tauler's value. See
 [the startup event](/docs/data/programs/#the-startup-event).
 
-**Call `useService` on every run.** A run that calls neither `useService` nor `useDispatch` for that `bin` stops the program, or
-restarts it as a plain stream if `useJSONStream` still names it. Either way, the program's
-state is lost unless it saved it. Starting to dispatch to a program that
-was only read restarts it once, for the same reason.
+**Call `useService` on every run.** A run that stops naming the program stops or restarts
+it. The program's state is lost unless it saved it. [Behaviour](#behaviour) lists each
+case.
 
 **The dispatch rules apply.** A click is always sent, and a drag sends the newest
 position. See [the rules for dispatch](/docs/data/dispatch/#rules).
@@ -134,6 +141,10 @@ position. See [the rules for dispatch](/docs/data/dispatch/#rules).
 |---|---|---|
 | `bin` | string | The program to run: a path, a name on `PATH`, or a path starting `~/`. It is run with no arguments. |
 | `props` | object, optional | Settings for the program, as JSON. Sent in the startup event. When they change, Tauler starts the program again with the new ones. Equal settings change nothing. |
+
+When two calls give the same key in `props`, the call that runs first keeps it. Children
+run before the component they are passed to: in `<Bar><Label /></Bar>`, `Label` runs
+first.
 
 Returns `[state, dispatch]`:
 
@@ -151,11 +162,22 @@ written as a component whose child is a function. It still works: every prop oth
 - **When it updates.** The layout runs again when the program prints a line that differs
   from the last one.
 - **On errors.** A line that is not JSON makes `state` `null` until the next line that
-  is. When the program exits, Tauler starts it again within about half a second and
-  sends a new startup event. A program that keeps exiting within a second of starting
-  waits longer each time, up to a few seconds. `state` stays as it was until the new program prints.
+  is. When the program exits, Tauler starts it again with a new startup event, as
+  [Write a program a layout can control](/docs/data/programs/#behaviour) describes.
+  `state` stays as it was until the new program prints.
 - **On a reload.** Saving the layout file stops the program, clears `state` and starts
-  the program again. A save that fails to load leaves the program and `state` as they were.
+  the program again. A save that fails to load leaves the program and `state` as they
+  were. See [A bad edit keeps what you have](/docs/running/#a-bad-edit-keeps-what-you-have).
+
+When a run of the layout names a `bin` differently from the run before it, the program
+changes like this:
+
+| the new run names the `bin` with | what happens |
+|---|---|
+| `useService` or `useDispatch`, as before | The program keeps running. |
+| only `useJSONStream` | The program restarts as a plain stream. Its state is lost unless it saved it. |
+| nothing | The program stops. Its state is lost unless it saved it. |
+| `useService` or `useDispatch`, after runs that named it with only `useJSONStream` | The program restarts once. Its state is lost unless it saved it. |
 
 ## Related
 

@@ -4,9 +4,9 @@ description: Receive desktop notifications in place of dunst or mako, and draw t
 template: service
 ---
 
-`tauler-notify` is a program that ships with Tauler. It receives desktop notifications
-and prints the current list, and your layout decides how to show it. A layout uses it as
-a [service](/docs/data/services/).
+You want your layout to draw your desktop notifications, in place of dunst or mako.
+`tauler-notify` receives desktop notifications and prints the current list. Your layout
+decides how to show it. A layout uses it as a [service](/docs/data/services/).
 
 ```jsx
 export default function render() {
@@ -28,24 +28,14 @@ export default function render() {
 }
 ```
 
-To read the list without dismissing anything, take only the first half of the pair, or
-call `useJSONStream("~/.cargo/bin/tauler-notify")`.
-
-:::caution
-Call `useService` for it on every run of the layout, never inside a branch that
-sometimes does not run. A call that comes and goes restarts the program on every
-transition. That drops the notifications held in memory and briefly releases the D-Bus
-name. See [the rule on the streams page](/docs/data/streams/#rules).
-:::
-
 ## Install
 
 ```sh
 cargo install tauler-notify
 ```
 
-It is a real freedesktop notification daemon: it claims `org.freedesktop.Notifications`
-on the session bus, so applications send it notifications the usual way. Because it takes
+It is a freedesktop notification daemon. It claims `org.freedesktop.Notifications` on
+the session bus, so applications send it notifications the usual way. Because it takes
 that D-Bus name, it replaces daemons like dunst or mako, and it cannot run beside them.
 If another daemon already owns the name, `tauler-notify` takes it over only when that
 daemon allows it. Otherwise it exits at startup with an error that includes
@@ -78,9 +68,10 @@ the state has a value from the start. A new line is written whenever a notificat
 added, replaced, closed, or expires. Notifications are listed in arrival order. A
 notification that reuses the id of a live one replaces it in its existing position.
 
-Some clients, such as volume and brightness OSDs, send a stack tag with their
-notifications (the `x-canonical-private-synchronous` or `x-dunst-stack-tag` hint). Notifications
-with the same tag share one id, so each new one replaces the previous.
+Some clients send a stack tag with their notifications: the
+`x-canonical-private-synchronous` or `x-dunst-stack-tag` hint. Volume and brightness OSDs
+are examples. Notifications with the same tag share one id, so each new one replaces the
+previous.
 
 ## Events it accepts
 
@@ -92,7 +83,20 @@ The notification disappears from the next list. Dismissing an id that is not liv
 nothing and emits no signal. Any other line on stdin, including
 [the startup event](/docs/data/programs/#the-startup-event), is ignored.
 
-## Timeouts
+To read the list without dismissing anything, take only the first half of the pair, or
+call `useJSONStream("~/.cargo/bin/tauler-notify")`.
+
+## Keep it running
+
+**Call `useService` for it on every run of the layout.** Never call it inside a branch
+that sometimes does not run. A call that comes and goes restarts the program on every
+transition. That drops the notifications held in memory and briefly releases the D-Bus
+name. See [the rule on the streams page](/docs/data/streams/#rules).
+
+When stdin closes, the parent Tauler process is gone. `tauler-notify` then exits at once
+rather than keep holding the D-Bus name.
+
+## Know when a notification expires
 
 Notifications expire on the timeout the client requests:
 
@@ -103,19 +107,14 @@ Notifications expire on the timeout the client requests:
 When one expires it is removed from the list and `NotificationClosed` is emitted with
 reason 1 (expired). A client that calls `CloseNotification` gets reason 3 (closed).
 
-## What is not supported
+## Do without actions, icons and markup
 
-The daemon advertises a single capability, `body`. Specifically:
+The daemon advertises a single capability, `body`.
 
 - Action buttons are accepted from clients but ignored; no action is ever reported back.
 - The application icon and image hints are ignored and do not appear in the JSON.
 - Only `urgency` is read from the hints, plus the stack tags above.
 - `summary` and `body` are passed through as plain strings. Markup is not interpreted.
-
-## Exit behaviour
-
-When stdin closes, the parent Tauler process is gone, and `tauler-notify` exits at once
-rather than keep holding the D-Bus name.
 
 ## Related
 

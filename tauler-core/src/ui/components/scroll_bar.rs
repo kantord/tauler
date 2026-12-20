@@ -67,20 +67,26 @@ pub(crate) fn clamp_scroll_top(scroll_top: f64, content_height: f64, viewport_he
     }
 }
 
-/// A vertical scrollbar: a track with a thumb whose position and size are derived
-/// from `scroll_top`, `content_height`, and `viewport_height` — the thumb sits at
-/// `scroll_top / content_height` down the track and spans `viewport_height /
-/// content_height` of it, but never less than 20px, so it stays big enough to drag.
+/// A vertical scrollbar: a track with a thumb. The thumb sits `scroll_top /
+/// content_height` of the way down the track and spans `viewport_height /
+/// content_height` of it. It is never shorter than 20px, so it stays big enough to drag.
 ///
-/// `<ScrollArea>` renders one of these internally, so most layouts never reach for
-/// `<ScrollBar>` directly. Import it standalone when a scrollable region needs its
-/// indicator drawn somewhere other than where `<ScrollArea>` puts it — to the left of
-/// the content rather than the right, for instance.
+/// `<ScrollArea>` renders one of these itself, so most layouts never import
+/// `<ScrollBar>`. Import it when you want the indicator somewhere other than where
+/// `<ScrollArea>` puts it: to the left of the content rather than the right, for
+/// instance.
 ///
-/// It never remembers anything (ADR 0012): `scroll_top` is read every tick from
-/// whatever owns it, and `on_change` receives the `scroll_top` a drag has moved to and
-/// returns the intents to send. Omit `on_change` and the scrollbar still renders — a
-/// static indicator of `scroll_top`, not interactive.
+/// Like every [Control](/docs/components/#control-components), it keeps no value of its
+/// own: it draws `scroll_top` as given on every run, and `on_change` returns the events
+/// to send. Omit `on_change` and the scrollbar still renders, as a static indicator of
+/// `scroll_top`.
+///
+/// | prop | meaning |
+/// |---|---|
+/// | `scroll_top` | how far the content is scrolled. Kept within 0 to `content_height - viewport_height` |
+/// | `content_height` | the full height of the content |
+/// | `viewport_height` | the height of the visible window into it |
+/// | `on_change` | receives the `scroll_top` a drag has moved to, and returns the events to send |
 ///
 /// # JSX
 /// ```jsx

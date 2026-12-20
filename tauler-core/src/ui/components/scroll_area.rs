@@ -40,15 +40,23 @@ fn content_translate(clamped_scroll_top: f64) -> Option<Map<String, Value>> {
     Some(style)
 }
 
-/// A scrollable viewport: clips `children` to its box and translates them up by
-/// `scroll_top`, with a `<ScrollBar>` rendered alongside as the draggable indicator.
-/// `content_height` and `viewport_height` describe the content's full height and the
-/// visible window into it — the same terms `<ScrollBar>` uses, and both keep
-/// `scroll_top` within 0 to `content_height - viewport_height`.
+/// A scrollable viewport. It clips `children` to its box and moves them up by
+/// `scroll_top`. A `<ScrollBar>` beside them is the draggable indicator.
 ///
-/// It never remembers anything (ADR 0012): `scroll_top` is read every tick from
-/// whatever owns it, and `on_change` (wired through to the composed scrollbar's
-/// thumb) receives the `scroll_top` a drag has moved to and returns the intents to send.
+/// Like every [Control](/docs/components/#control-components), it keeps no value of its
+/// own: it draws `scroll_top` as given on every run, and `on_change` returns the events
+/// to send. Omit `on_change` and `<ScrollArea>` still renders, clipped and moved to
+/// `scroll_top`, but it is not draggable.
+///
+/// | prop | meaning |
+/// |---|---|
+/// | `scroll_top` | how far the content is moved up. Kept within 0 to `content_height - viewport_height` |
+/// | `content_height` | the full height of the content, as on `<ScrollBar>` |
+/// | `viewport_height` | the height of the visible window into it, as on `<ScrollBar>` |
+/// | `show_scrollbar` | omitted: the scrollbar shows only when `content_height > viewport_height`. `true`: it always shows. `false`: it never shows |
+/// | `on_change` | receives the `scroll_top` a drag on the scrollbar's thumb has moved to, and returns the events to send |
+///
+/// To scroll lines that a program prints, let the program hold `scroll_top`:
 ///
 /// ```jsx
 /// const [logs, dispatch] = useService("~/bin/my-log-service");
@@ -63,16 +71,6 @@ fn content_translate(clamped_scroll_top: f64) -> Option<Map<String, Value>> {
 ///   {(logs?.lines ?? []).map(line => <span class="text-[11px]">{line}</span>)}
 /// </ScrollArea>
 /// ```
-///
-/// The drag sets nothing locally: it sends intents, the Service changes `scroll_top`,
-/// and the next tick brings the new value back — the same round trip `<Slider>` and
-/// `<Knob>` make. Omit `on_change` and `<ScrollArea>` still renders, clipped and
-/// translated to `scroll_top`, just not draggable.
-///
-/// `show_scrollbar` controls the composed scrollbar's visibility: omitted, it shows
-/// only when `content_height > viewport_height` (nothing to scroll draws no visible
-/// thumb, matching shadcn's own default); `true` forces it to always show, `false`
-/// forces it to always hide, regardless of whether scrolling is actually needed.
 ///
 /// # JSX
 /// ```jsx

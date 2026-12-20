@@ -1,49 +1,27 @@
 ---
-title: Handling dynamic data
+title: Choose where a changing value lives
 description: Where a layout's changing values live, the four ways to reach them, and how to pick one.
 ---
 
-A layout file describes what to draw. Everything that changes while Tauler runs (the time,
-the volume, whether a drawer is open) is a value the layout reads from somewhere else.
+You want your panel to show values that change while Tauler runs: the time, the volume,
+whether a drawer is open. A layout file only describes what to draw. Each changing value
+lives somewhere else, and the layout reads it from there. This page shows the two places
+a value can live and helps you pick one of four ways to reach it.
 
-## The model
+## Understand the model
 
 A layout is a function. Tauler runs it again whenever a value it reads changes, and draws
-what it returns. A variable declared inside the function starts over on every run. One
-declared at the top of the file lasts until the file reloads, but changing it causes no
-run, so do not keep state in it. Other pages call one run a tick.
+what it returns. Other pages call one run a tick. A variable declared inside the function
+starts over on every run. One declared at the top of the file lasts until the file
+reloads, but changing it causes no run.
 
 So state lives in one of two places:
 
 - **In another program.** Tauler runs the program for you and passes lines between it and
   the layout, the way a web page and a worker pass `postMessage` data. The program prints
-  lines of text or JSON, and receives events as lines of JSON. The program
-  can be a shell loop, a script in any language, or one that ships with Tauler.
+  lines of text or JSON, and receives events as lines of JSON. It can be a shell loop, a
+  script in any language, or one that ships with Tauler.
 - **In the layout.** You declare an object that Tauler keeps for you between runs.
-
-## Where state lives
-
-| State lives in | The layout | Name | You call |
-|---|---|---|---|
-| another program | reads it | **Stream** | [`useStringStream`, `useJSONStream`](/docs/data/streams/) |
-| another program | sends to it | no noun: you **dispatch** an **event** | [`useDispatch`](/docs/data/dispatch/) |
-| another program | reads it and sends to it | **Service** | [`useService`](/docs/data/services/) |
-| the layout | reads and writes it | **Store** | [`store`](/docs/data/shared-stores/) |
-
-Each name, once:
-
-- A **subprocess** is a program Tauler runs for a layout.
-- A **stream** is a subprocess you read. Its value is the latest line it printed. Tauler
-  also provides [one stream of its own](/docs/data/built-in-streams/), the connected screens.
-- An **event** is an object with a `type`, such as `{ type: "open", url }`. To
-  **dispatch** it is to send it to a subprocess, which receives it as one line of JSON.
-- A **service** is a subprocess you read and dispatch to. It holds state for you, outside
-  Tauler. `const [state, dispatch] = useService(bin)` has the shape of React's
-  `const [state, dispatch] = useReducer(...)`, with the reducer in another program.
-- A **store** is state the layout owns. A [shared store](/docs/data/shared-stores/) is
-  declared at the top level of a file. A [local store](/docs/data/local-stores/) is
-  declared inside a component, and each place the component is written gets its own. When
-  one component writes another more than once, give each a `key`.
 
 ## Choose one
 
@@ -56,12 +34,37 @@ Each name, once:
 4. The value matters only to the layout (an open drawer, a selected tab).
    Keep it in a [shared store](/docs/data/shared-stores/), or in a
    [local store](/docs/data/local-stores/) when each copy of a component needs its own.
-5. The value must survive a restart of Tauler. A store does not, so
+5. The value must survive a restart of Tauler. A store does not. So
    [write a program](/docs/data/programs/) that saves it, and use it as a service.
 
-## The one rule
+## Look up the names
 
-**A plain variable declared inside the render function does not last between runs.** The rest follows from it:
+| State lives in | The layout | Name | You call |
+|---|---|---|---|
+| another program | reads it | **Stream** | [`useStringStream`, `useJSONStream`](/docs/data/streams/) |
+| another program | sends to it | no noun: you **dispatch** an **event** | [`useDispatch`](/docs/data/dispatch/) |
+| another program | reads it and sends to it | **Service** | [`useService`](/docs/data/services/) |
+| the layout | reads and writes it | **Store** | [`store`](/docs/data/shared-stores/) |
+
+A **subprocess** is a program Tauler runs for a layout. What the table cannot hold:
+
+- **A stream's value is the latest line it printed.** Tauler also provides
+  [one stream of its own](/docs/data/built-in-streams/), the connected screens.
+- **An event is an object with a `type`,** such as `{ type: "open", url }`. The subprocess
+  receives it as one line of JSON.
+- **A service holds state for you, outside Tauler.**
+  `const [state, dispatch] = useService(bin)` has the shape of React's
+  `const [state, dispatch] = useReducer(...)`, with the reducer in another program.
+- **Where you declare a store decides who shares it.** A
+  [shared store](/docs/data/shared-stores/) is declared at the top level of a file. A
+  [local store](/docs/data/local-stores/) is declared inside a component, and each place
+  the component is written gets its own. When one component writes another more than
+  once, give each a `key`.
+
+## Follow the one rule
+
+**Do not keep state in a plain variable.** One inside the render function starts over on
+every run. One at the top of the file causes no run when you change it. The rest follows:
 
 - The `use` functions are not React's hooks. There are no per-component state slots, no
   effects and no dependency arrays. Each call says "this run uses that program", and a

@@ -1,14 +1,24 @@
 ---
-title: devtools · i3 scenario screenshots
+title: devtools · Check the desktop each i3 scenario draws
 description: Full-desktop captures from the i3/X11 end-to-end scenarios.
 ---
 
+You want to see what each i3/X11 end-to-end scenario draws on a desktop (Xvfb + i3 in the
+e2e container). Below is one full-desktop shot for each scenario that takes one.
+
+**Check the test result before you trust a shot.** A shot can come from a run that failed.
+
 **Source:** `tauler-e2e/tests/scenarios.rs`
 
-**Regenerate:** `just e2e`. It runs every ignored e2e test. Each i3 scenario that takes a gallery shot
-overwrites it once its desktop is up and painted, so a scenario that fails a later check
-has still replaced its shot. The two d3 figure scenarios are the exception: they save their shot
-only after every check passes. The wallpaper, panel-over-wallpaper, cross-backend comparison, accessibility and
-panel-restart scenarios take no shot. Nothing deletes old shots: remove the shot of a removed scenario yourself.
+**Regenerate:** `just e2e` (runs every ignored e2e test).
+
+- **When a shot is saved.** A scenario overwrites its shot once its desktop is up and
+  painted. A scenario that fails a later check has still replaced its shot.
+- **The exception.** The two d3 figure scenarios save their shot only after every check
+  passes.
+- **Scenarios with no shot.** Wallpaper, panel-over-wallpaper, cross-backend comparison,
+  accessibility and panel-restart.
+- **Old shots stay.** Nothing deletes them. When you remove a scenario, remove its shot
+  yourself.
 
 <ScreenshotGallery suite="i3-scenarios" />
