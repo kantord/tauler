@@ -5,7 +5,7 @@ use tauler::presentation::{
     PointerEvent, PointerPhase, PresentationThread, PresenterEvent, PresenterEvents, SurfaceCommand,
 };
 use tauler::windowing::wayland::WaylandDisplayServer;
-use tauler::windowing::{DisplayServer, WindowEvent};
+use tauler::windowing::{DisplayServer, MouseButton, WindowEvent};
 
 fn apply_wayland_cmd(pt: &mut PresentationThread<WaylandDisplayServer>, cmd: SurfaceCommand) {
     let PresentationThread {
@@ -58,7 +58,7 @@ pub(crate) fn run_wayland_presenter_thread(
                             panel_id,
                             x_logical,
                             y_logical,
-                            ..
+                            button,
                         } => {
                             if let Some((id, panel)) = pt
                                 .presenter
@@ -85,7 +85,7 @@ pub(crate) fn run_wayland_presenter_thread(
                                     phys_height,
                                     dpr: panel.dpr,
                                     phase: PointerPhase::Press,
-                                    buttons: 1,
+                                    buttons: dom_button(&button),
                                     trace: tauler::trace::Trace::begin(),
                                 };
                                 let release = PointerEvent {
@@ -108,6 +108,20 @@ pub(crate) fn run_wayland_presenter_thread(
     }
 }
 
+/// Which button this is, as a DOM `buttons` bit: 1 primary, 2 secondary, 4 auxiliary.
+///
+/// The same numbering the X11 and macOS presenters produce, so a handler sees one
+/// vocabulary whatever it is running on (`docs/adr/0020`). The windowing layer reports
+/// presses only, not releases, so the mask carries just the button pressed.
+fn dom_button(button: &MouseButton) -> u16 {
+    match button {
+        MouseButton::Left => 1,
+        MouseButton::Right => 2,
+        MouseButton::Middle => 4,
+        MouseButton::Other(_) => 0,
+    }
+}
+
 fn scale_click_to_physical(
     x_logical: f32,
     y_logical: f32,
@@ -125,7 +139,18 @@ fn scale_click_to_physical(
 
 #[cfg(test)]
 mod tests {
-    use super::scale_click_to_physical;
+    use super::{dom_button, scale_click_to_physical};
+    use tauler::windowing::MouseButton;
+
+    /// A right or middle click must not reach the layout as a primary click
+    /// (issue #978). Same numbering as the X11 and macOS presenters.
+    #[test]
+    fn each_button_maps_to_its_dom_bit() {
+        assert_eq!(dom_button(&MouseButton::Left), 1, "primary");
+        assert_eq!(dom_button(&MouseButton::Right), 2, "secondary");
+        assert_eq!(dom_button(&MouseButton::Middle), 4, "auxiliary");
+        assert_eq!(dom_button(&MouseButton::Other(0x113)), 0, "side button");
+    }
 
     #[test]
     fn scale_click_to_physical_at_dpr_1_is_identity() {
