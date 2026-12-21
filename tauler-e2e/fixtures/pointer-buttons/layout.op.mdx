@@ -3,14 +3,15 @@
 {/*
 Scenario: one top bar whose colour says which mouse button was last pressed on
 it, as `p.buttons` reported it. Grey before any press, green for 1 (primary),
-red for 2 (secondary), blue for 4 (auxiliary), white for anything else.
+red for 2 (secondary), blue for 4 (auxiliary), yellow for 3 (primary and
+secondary together), white for anything else.
 The expected colours live in tauler-e2e/tests/scenarios.rs.
 */}
 import { store } from "tauler";
 
 const s = store({ buttons: -1 });
 
-const COLOURS = { "-1": "#808080", 1: "#00ff00", 2: "#ff0000", 4: "#0000ff" };
+const COLOURS = { "-1": "#808080", 1: "#00ff00", 2: "#ff0000", 3: "#ffff00", 4: "#0000ff" };
 
 export default function render() {
   return (

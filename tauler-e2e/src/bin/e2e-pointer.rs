@@ -1,6 +1,9 @@
-//! Press one mouse button at one point of a headless Sway screen.
+//! Click mouse buttons at one point of a headless Sway screen.
 //!
-//! `e2e-pointer <x> <y> <screen-width> <screen-height> <left|right|middle>`
+//! `e2e-pointer <x> <y> <screen-width> <screen-height> <left|right|middle>...`
+//!
+//! With more than one button, each is pressed in turn while the earlier ones stay
+//! held, then all come up in reverse order: a chord.
 //!
 //! The Sway image has no input devices (`WLR_LIBINPUT_NO_DEVICES`), so its seat
 //! has no pointer and `swaymsg seat … cursor press` reaches no client. This
@@ -25,6 +28,9 @@ use wayland_protocols_wlr::virtual_pointer::v1::client::{
 const BTN_LEFT: u32 = 0x110;
 const BTN_RIGHT: u32 = 0x111;
 const BTN_MIDDLE: u32 = 0x112;
+
+const USAGE: &str =
+    "usage: e2e-pointer <x> <y> <screen-width> <screen-height> <left|right|middle>...";
 
 #[derive(Default)]
 struct Globals {
@@ -63,19 +69,23 @@ wayland_client::delegate_noop!(Globals: ZwlrVirtualPointerV1);
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    let [x, y, width, height, button] = args.as_slice() else {
-        return Err(
-            "usage: e2e-pointer <x> <y> <screen-width> <screen-height> <left|right|middle>".into(),
-        );
+    let [x, y, width, height, buttons @ ..] = args.as_slice() else {
+        return Err(USAGE.into());
     };
+    if buttons.is_empty() {
+        return Err(USAGE.into());
+    }
     let (x, y, width, height): (u32, u32, u32, u32) =
         (x.parse()?, y.parse()?, width.parse()?, height.parse()?);
-    let code = match button.as_str() {
-        "left" => BTN_LEFT,
-        "right" => BTN_RIGHT,
-        "middle" => BTN_MIDDLE,
-        other => return Err(format!("unknown button {other:?}").into()),
-    };
+    let codes = buttons
+        .iter()
+        .map(|b| match b.as_str() {
+            "left" => Ok(BTN_LEFT),
+            "right" => Ok(BTN_RIGHT),
+            "middle" => Ok(BTN_MIDDLE),
+            other => Err(format!("unknown button {other:?}")),
+        })
+        .collect::<Result<Vec<_>, _>>()?;
 
     let conn = Connection::connect_to_env()?;
     let mut queue = conn.new_event_queue();
@@ -101,10 +111,16 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     pointer.frame();
     settle(&mut queue, &mut globals)?;
 
-    pointer.button(1, code, ButtonState::Pressed);
-    pointer.frame();
-    pointer.button(2, code, ButtonState::Released);
-    pointer.frame();
+    // Each press in its own settled frame, so the client sees them one at a time.
+    for &code in &codes {
+        pointer.button(0, code, ButtonState::Pressed);
+        pointer.frame();
+        settle(&mut queue, &mut globals)?;
+    }
+    for &code in codes.iter().rev() {
+        pointer.button(0, code, ButtonState::Released);
+        pointer.frame();
+    }
     settle(&mut queue, &mut globals)?;
 
     pointer.destroy();

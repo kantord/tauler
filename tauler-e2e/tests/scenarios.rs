@@ -1144,7 +1144,8 @@ fn panel_over_wallpaper_on_sway() -> Result<()> {
 
 /// A press on a Wayland panel reaches `on_click` with the button that was
 /// pressed in `p.buttons`. Before the fix every press arrived as `1`, so a right
-/// or middle click looked like a primary one.
+/// or middle click looked like a primary one. A press while another button is
+/// held reports both, as on X11.
 #[test]
 #[ignore = "needs Docker and `just e2e-image`"]
 fn each_mouse_button_reaches_on_click_on_sway() -> Result<()> {
@@ -1162,10 +1163,11 @@ fn each_mouse_button_reaches_on_click_on_sway() -> Result<()> {
     };
 
     bar_is(GREY, "grey (no press yet)")?;
-    for (button, want, what) in [
+    for (buttons, want, what) in [
         ("right", [0xff, 0, 0], "red (buttons=2)"),
         ("middle", [0, 0, 0xff], "blue (buttons=4)"),
         ("left", [0, 0xff, 0], "green (buttons=1)"),
+        ("left right", [0xff, 0xff, 0], "yellow (buttons=3)"),
     ] {
         let (sx, sy, w, h) = (
             x.to_string(),
@@ -1173,7 +1175,9 @@ fn each_mouse_button_reaches_on_click_on_sway() -> Result<()> {
             screen.width.to_string(),
             screen.height.to_string(),
         );
-        desktop.exec(&["e2e-pointer", &sx, &sy, &w, &h, button])?;
+        let mut argv = vec!["e2e-pointer", &sx, &sy, &w, &h];
+        argv.extend(buttons.split(' '));
+        desktop.exec(&argv)?;
         bar_is(want, what)?;
     }
     Ok(())

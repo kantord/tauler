@@ -819,22 +819,36 @@ impl PointerHandler for WaylandState {
         events: &[PointerEvent],
     ) {
         for event in events {
-            let PointerEventKind::Press { button, .. } = event.kind else {
-                continue;
-            };
-            let mouse_button = match button {
-                0x110 => super::MouseButton::Left,
-                0x111 => super::MouseButton::Right,
-                0x112 => super::MouseButton::Middle,
-                other => super::MouseButton::Other(other),
-            };
-            self.pending_events.push(WindowEvent::Click {
-                panel_id: event.surface.id().to_string(),
-                x_logical: event.position.0 as f32,
-                y_logical: event.position.1 as f32,
-                button: mouse_button,
-            });
+            match event.kind {
+                PointerEventKind::Press { button, .. } => {
+                    self.pending_events.push(WindowEvent::Click {
+                        panel_id: event.surface.id().to_string(),
+                        x_logical: event.position.0 as f32,
+                        y_logical: event.position.1 as f32,
+                        button: mouse_button(button),
+                    });
+                }
+                PointerEventKind::Release { button, .. } => {
+                    self.pending_events.push(WindowEvent::Release {
+                        button: mouse_button(button),
+                    });
+                }
+                PointerEventKind::Leave { .. } => {
+                    self.pending_events.push(WindowEvent::PointerLeft);
+                }
+                _ => {}
+            }
         }
+    }
+}
+
+/// A Linux input event code (`linux/input-event-codes.h`) as a [`super::MouseButton`].
+fn mouse_button(code: u32) -> super::MouseButton {
+    match code {
+        0x110 => super::MouseButton::Left,
+        0x111 => super::MouseButton::Right,
+        0x112 => super::MouseButton::Middle,
+        other => super::MouseButton::Other(other),
     }
 }
 
