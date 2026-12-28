@@ -365,19 +365,6 @@ fn merge_missing(existing: &mut serde_json::Value, incoming: serde_json::Value) 
 /// registry. Outside the range the registry issues, which only counts upward.
 const CAPTURED_HANDLER: i64 = -1;
 
-/// Handler ids already reported as throwing, so a failing mapper reports once rather
-/// than once per motion event.
-static WARNED_HANDLERS: std::sync::Mutex<Option<std::collections::HashSet<i64>>> =
-    std::sync::Mutex::new(None);
-
-fn warn_handler_once(id: i64, error: &impl std::fmt::Display) {
-    let mut warned = WARNED_HANDLERS.lock().unwrap();
-    let warned = warned.get_or_insert_with(std::collections::HashSet::new);
-    if warned.insert(id) {
-        tracing::error!(exception = %error, handler = id, "handler raised; it dispatches nothing");
-    }
-}
-
 /// A JSON value as a JS one. A number, string, boolean or null is built directly; only an
 /// object or array goes through serde.
 fn js_of_state<'js>(
@@ -787,6 +774,8 @@ pub struct JsxEvaluator {
     /// is built, its render during an eval. What a runtime that only reads does with a
     /// write depends on it ([`StateAccess`]).
     evaluating: Arc<AtomicBool>,
+    /// Whether the current capture has already logged an error.
+    captured_error_logged: AtomicBool,
     /// The defaults a runtime that only reads keeps ([`Defaults`]).
     defaults: Arc<Defaults>,
     /// Always `Some` after construction; `None` only transiently during `drop`.
@@ -1924,6 +1913,7 @@ impl JsxEvaluator {
             state,
             state_access,
             evaluating,
+            captured_error_logged: AtomicBool::new(false),
             defaults,
             render_fn: stored_render_fn,
             loaded_paths,
@@ -1966,6 +1956,7 @@ impl JsxEvaluator {
     /// Move handler `id` into the capture slot, where it survives the ticks a drag
     /// spans. A handler that is a plain intent array has no id and needs no capture.
     pub fn capture_handler(&self, id: i64) {
+        self.captured_error_logged.store(false, Ordering::Relaxed);
         self.context.with(|ctx| {
             if let Ok(f) = ctx.globals().get::<_, Function>("__tauler_capture_handler") {
                 let _ = f.call::<_, ()>((id,));
@@ -1998,9 +1989,9 @@ impl JsxEvaluator {
     }
 
     /// A handler that throws is reported and dispatches nothing — a gesture that does
-    /// nothing beats a bar that dies (ADR 0021). Reported once per handler, because this
-    /// sits on the input path: a mapper that throws would otherwise log on every motion
-    /// event, which is once a pixel.
+    /// nothing beats a bar that dies (ADR 0021). A press is reported each time. A
+    /// captured handler is reported once per capture, because it runs on every motion
+    /// event.
     pub fn invoke_handler(
         &self,
         id: i64,
@@ -2044,7 +2035,11 @@ impl JsxEvaluator {
                     }
                 }
                 Err(e) => {
-                    warn_handler_once(id, &e);
+                    if id != CAPTURED_HANDLER
+                        || !self.captured_error_logged.swap(true, Ordering::Relaxed)
+                    {
+                        tracing::error!(exception = %e, handler = id, "handler raised; it dispatches nothing");
+                    }
                     self.abort_state(&ctx);
                     HandlerOutcome::default()
                 }
@@ -4905,6 +4900,71 @@ export default () => (
             rendered_store(&e),
             serde_json::json!({ "count": 0, "items": ["x"] })
         );
+    }
+
+    /// Checks how many log lines contain each message.
+    fn logged_counts(lines: &[&str], expected: &[(&str, usize)]) -> Result<(), String> {
+        let actual: Vec<_> = expected
+            .iter()
+            .map(|&(m, _)| (m, lines.iter().filter(|l| l.contains(m)).count()))
+            .collect();
+        if actual == expected {
+            Ok(())
+        } else {
+            Err(format!("expected {expected:?}, got {actual:?}"))
+        }
+    }
+
+    /// Handler ids restart with every evaluator, so an id seen before must not hide an error.
+    #[test]
+    #[tracing_test::traced_test]
+    fn every_press_whose_handler_throws_is_logged() {
+        let before_reload = store_evaluator(
+            r#"export default () => <div on_click={() => { throw new Error("press-probe-old"); }} />;"#,
+        );
+        fire(&before_reload, "on_click");
+        fire(&before_reload, "on_click");
+        let after_reload = store_evaluator(
+            r#"export default () => <div on_click={() => { throw new Error("press-probe-new"); }} />;"#,
+        );
+        fire(&after_reload, "on_click");
+        assert_eq!(
+            eval_again(&before_reload).layout["on_click"],
+            eval_again(&after_reload).layout["on_click"],
+            "both handlers have the same id"
+        );
+
+        logs_assert(|lines: &[&str]| {
+            logged_counts(lines, &[("press-probe-old", 2), ("press-probe-new", 1)])
+        });
+    }
+
+    /// A drag logs its handler's error once, however many movements throw.
+    #[test]
+    #[tracing_test::traced_test]
+    fn each_capture_logs_a_throwing_handler_once() {
+        let e = store_evaluator(
+            r#"
+export default () => (
+  <div
+    on_click={() => { throw new Error("drag-probe-first"); }}
+    on_drag={() => { throw new Error("drag-probe-second"); }}
+  />
+);
+"#,
+        );
+        let layout = eval_again(&e).layout;
+        for prop in ["on_click", "on_drag"] {
+            e.capture_handler(layout[prop]["$handler"].as_i64().expect("a handler id"));
+            for _ in 0..5 {
+                e.invoke_captured_handler_outcome(&serde_json::Value::Null);
+            }
+            e.release_handler();
+        }
+
+        logs_assert(|lines: &[&str]| {
+            logged_counts(lines, &[("drag-probe-first", 1), ("drag-probe-second", 1)])
+        });
     }
 
     /// A nested value that a top-level write replaced is no longer the state, so a

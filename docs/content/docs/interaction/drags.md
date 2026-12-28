@@ -136,7 +136,8 @@ The pointer `p`, **relative to the element**, in CSS pixels:
 - **When it updates.** The layout runs again when the handler changed a store, or when the
   program it dispatched to prints a line that differs from its last one. The drag keeps going to the element that
   was pressed across those runs.
-- **On errors.** A handler that throws is logged once and that movement does nothing.
+- **On errors.** A press or movement whose handler throws does nothing. The press is logged,
+  and so is the first movement that throws in each drag.
 - **On a reload.** If the layout reloads in the middle of a drag, the drag does nothing
   more until you release the button. A reload that fails leaves the drag going.
 

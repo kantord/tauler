@@ -74,7 +74,7 @@ copied rather than re-resolved). Release clears the slot.
 
 **A handler can now be slow, or throw.** It sits on the input path, so a mapper that loops
 forever hangs the bar the way a bad render function already can. A throwing handler is
-caught, logged once, and dispatches nothing — a click that does nothing beats a bar that
+caught, logged, and dispatches nothing — a click that does nothing beats a bar that
 dies.
 
 **Two shapes to read.** Someone reading a layout has to recognise both forms. The

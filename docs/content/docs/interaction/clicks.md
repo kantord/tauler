@@ -119,8 +119,8 @@ below.
 **Reach for the array unless you need the pointer or a store.** The array is data and
 cannot fail when the click happens.
 
-**A handler that throws does nothing.** It is logged once, no event is sent, and every
-store is left as it was.
+**A handler that throws does nothing.** Every click that throws is logged, no event is
+sent, and every store is left as it was.
 
 **Events are sent as written.** Each event goes to its own program as one line of JSON,
 with nothing wrapped around it, so a program sees only the events it knows and never
@@ -158,7 +158,8 @@ The function receives the pointer, **relative to the element**, in CSS pixels:
 - **When it updates.** A click causes a run of the layout only through what it changes: a
   store change causes one, and an event causes one when its program prints a line that
   differs from its last one.
-- **On errors.** A handler that throws is logged once, sends nothing and writes nothing.
+- **On errors.** A handler that throws is logged on every click, sends nothing and
+  writes nothing.
 - **On a reload.** Handlers are built again on every run, so a saved layout file's
   handlers apply from its first run.
 
