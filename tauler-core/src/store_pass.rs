@@ -171,6 +171,7 @@
 //! when `toggle` throws and the error is caught, and the arguments would run with the
 //! name already pushed.
 
+use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
 
 use oxc_allocator::Allocator;
@@ -223,11 +224,11 @@ pub fn is_script_file(path: &str) -> bool {
     )
 }
 
-/// A `store(` the pass refuses, with the 1-based line it is on.
+/// Why the pass refuses a file, with the 1-based line the mistake is on.
 #[derive(Debug, PartialEq, Eq)]
 pub struct StoreError {
     pub line: usize,
-    pub message: &'static str,
+    pub message: Cow<'static, str>,
 }
 
 const NOT_A_CONST: &str = "store() must be the whole value of a `const`, as in \
@@ -260,13 +261,27 @@ const GLOBALS_REMOVED: &str = "`globals` was removed: keep state in a Store inst
 /// `globals`.
 ///
 /// `path` picks the syntax (`.ts`, `.tsx`, anything else is JSX) and answers
-/// [`is_script_file`]. A source that does
-/// not parse is returned unchanged: `transform_source` and QuickJS already report that,
-/// and reporting it twice in two formats helps nobody.
+/// [`is_script_file`].
+///
+/// A file [`is_script_file`] names is also refused when the parser gives up on it:
+/// `transform_source` would print the empty program that is left, and the mistake would
+/// never be reported. Any other source with a parse error is returned unchanged, because
+/// QuickJS gets to see that one and reports it.
 pub fn rewrite(source: &str, path: &str, module: &str, token: &str) -> Result<String, StoreError> {
     let source_type = SourceType::from_path(path).unwrap_or_else(|_| SourceType::jsx());
     let allocator = Allocator::default();
     let parsed = Parser::new(&allocator, source, source_type).parse();
+    if parsed.fatal_error && is_script_file(path) {
+        // The parser's own words. Without a position, the line is the last one.
+        let error = parsed.diagnostics.errors().next();
+        let offset = error
+            .and_then(|error| error.labels.first())
+            .map_or(source.len(), |label| label.offset() as usize);
+        return Err(StoreError {
+            line: line_of(source, offset),
+            message: error.map_or("syntax error".into(), |error| error.message.clone()),
+        });
+    }
     if parsed.diagnostics.has_errors() {
         return Ok(source.to_string());
     }
@@ -296,7 +311,7 @@ pub fn rewrite(source: &str, path: &str, module: &str, token: &str) -> Result<St
     if let Some((offset, message)) = pass.refusals.first {
         return Err(StoreError {
             line: line_of(source, offset as usize),
-            message,
+            message: message.into(),
         });
     }
 
@@ -763,6 +778,13 @@ mod tests {
     }
 
     #[test]
+    fn refuses_a_file_that_does_not_parse_unless_quickjs_gets_to_see_it() {
+        let source = "const a = 1;\nconst = 2;\n";
+        assert_eq!(pass(source).unwrap_err().line, 2);
+        assert_eq!(rewrite(source, "a.js", "a.js", "T").unwrap(), source);
+    }
+
+    #[test]
     fn names_a_private_and_an_exported_store() {
         let out = pass(&format!(
             "{IMPORT}const history = store({{ entries: [] }});\nexport const desk = store({{ open: false }},);\n"
@@ -797,7 +819,11 @@ mod tests {
             ("const a = [store({})];", 1),
         ] {
             let err = pass(&format!("{IMPORT}{source}")).expect_err(source);
-            assert_eq!((err.line, err.message), (line + 1, NOT_A_CONST), "{source}");
+            assert_eq!(
+                (err.line, &*err.message),
+                (line + 1, NOT_A_CONST),
+                "{source}"
+            );
         }
     }
 
@@ -815,7 +841,7 @@ mod tests {
             "{IMPORT}const a = store();\nfunction f() {{ return store({{}}); }}"
         ))
         .unwrap_err();
-        assert_eq!((err.line, err.message), (2, ONE_ARGUMENT));
+        assert_eq!((err.line, &*err.message), (2, ONE_ARGUMENT));
     }
 
     #[test]
@@ -843,7 +869,11 @@ mod tests {
             ("const g = globalThis.x ?? globals;", 1),
         ] {
             let err = pass(source).expect_err(source);
-            assert_eq!((err.line, err.message), (line, GLOBALS_REMOVED), "{source}");
+            assert_eq!(
+                (err.line, &*err.message),
+                (line, GLOBALS_REMOVED),
+                "{source}"
+            );
             assert!(err.message.contains("store"));
         }
     }

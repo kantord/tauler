@@ -8,12 +8,12 @@
 //!
 //! - `layout.op.mdx`: a single file, YAML frontmatter for `theme`/`fonts` above a JSX
 //!   body. tauler does its own plain-text frontmatter split (see [`split_frontmatter`])
-//!   and passes the body through byte-for-byte unchanged — there is no markdown/mdx
-//!   lowering step. Layout files use an imperative `export default function
-//!   render() {...}` convention, and real mdx lowering (e.g.
-//!   `optative_script_mdx::lower::lower_to_tsx_with_frontmatter`) synthesizes its own
-//!   `export default`, which collides with that convention. This is a deliberate,
-//!   documented choice, not a missing feature — see `docs/adr/0036`.
+//!   and passes the body through unchanged, below as many blank lines as the frontmatter
+//!   took ([`LoadedLayout::js_source`]) — there is no markdown/mdx lowering step. Layout
+//!   files use an imperative `export default function render() {...}` convention, and real
+//!   mdx lowering (e.g. `optative_script_mdx::lower::lower_to_tsx_with_frontmatter`)
+//!   synthesizes its own `export default`, which collides with that convention. This is a
+//!   deliberate, documented choice, not a missing feature — see `docs/adr/0036`.
 //! - the legacy pair: `layout.jsx` (raw JSX, used verbatim) plus a sibling
 //!   `config.yaml` (parsed by [`crate::config::TaulerConfig::from_yaml`]).
 
@@ -105,6 +105,8 @@ impl std::error::Error for LayoutLoadError {}
 #[derive(Debug)]
 pub struct LoadedLayout {
     pub config: TaulerConfig,
+    /// The JS body, each line at the number it has in the layout file: a frontmatter is
+    /// replaced by as many blank lines, so an error names the line the author sees.
     pub js_source: String,
 }
 
@@ -178,7 +180,7 @@ pub enum SourceError {
 
 /// The text of a `layout.op.mdx`, split into its config and its JS body: the same split
 /// [`load`] makes for the bar, offered on a string so a tool that already holds the file's
-/// contents (tauler-screenshot) evaluates exactly the body tauler would, instead of handing
+/// contents (tauler-screenshot) evaluates exactly the source tauler would, instead of handing
 /// the frontmatter fence to the JS engine.
 pub fn parse_source(raw: &str) -> Result<LoadedLayout, SourceError> {
     match split_frontmatter(raw) {
@@ -188,9 +190,10 @@ pub fn parse_source(raw: &str) -> Result<LoadedLayout, SourceError> {
         }),
         FrontmatterSplit::Frontmatter { frontmatter, body } => {
             let config = TaulerConfig::from_yaml(frontmatter).map_err(SourceError::Config)?;
+            let frontmatter_lines = raw[..raw.len() - body.len()].matches('\n').count();
             Ok(LoadedLayout {
                 config,
-                js_source: body.to_string(),
+                js_source: "\n".repeat(frontmatter_lines) + body,
             })
         }
         FrontmatterSplit::UnterminatedFrontmatter => Err(SourceError::UnterminatedFrontmatter),
@@ -532,7 +535,7 @@ mod tests {
         let loaded = parse_source("---\ntheme:\n  file: ~/t.yaml\n---\nexport default 1;\n")
             .expect("parses");
         assert_eq!(loaded.config.theme.file.as_deref(), Some("~/t.yaml"));
-        assert_eq!(loaded.js_source, "export default 1;\n");
+        assert_eq!(loaded.js_source, "\n\n\n\nexport default 1;\n");
     }
 
     #[test]
@@ -546,5 +549,57 @@ mod tests {
         let err =
             parse_source("---\ntheme: [unclosed\n---\nexport default 1;\n").expect_err("must fail");
         assert!(matches!(err, SourceError::Config(_)));
+    }
+
+    /// Loads a `layout.op.mdx` whose only mistake is `mistake`: the evaluator's error, and
+    /// the line of the file `mistake` is on.
+    fn evaluate_mdx_with(mistake: &str) -> (String, usize) {
+        let above = "---\ntheme:\n  mode: light\n---\n\
+                     import { store } from 'tauler';\nconst above = 1;\n";
+        let dir = tempfile::tempdir().expect("tempdir");
+        let path = write(
+            dir.path(),
+            "layout.op.mdx",
+            &format!("{above}{mistake}\nexport default () => <div />;\n"),
+        );
+
+        let loaded = load(&LayoutSource::Mdx(path.clone())).expect("the file should load");
+        let err =
+            crate::jsx::JsxEvaluator::new(&loaded.js_source, serde_json::Value::Null, Some(&path))
+                .err()
+                .expect("the evaluation must fail")
+                .to_string();
+
+        (err, above.lines().count() + 1)
+    }
+
+    #[test]
+    fn a_syntax_error_below_frontmatter_is_reported_at_its_line_in_the_file() {
+        let (err, line) = evaluate_mdx_with("const = 1;");
+
+        assert!(
+            err.contains(&format!("layout.op.mdx:{line}:")),
+            "expected line {line}, got: {err}"
+        );
+    }
+
+    #[test]
+    fn a_runtime_error_below_frontmatter_is_reported_at_its_line_in_the_file() {
+        let (err, line) = evaluate_mdx_with("throw new Error('boom');");
+
+        assert!(
+            err.contains("boom") && err.contains(&format!("layout.jsx:{line}:")),
+            "expected line {line}, got: {err}"
+        );
+    }
+
+    #[test]
+    fn a_refused_store_below_frontmatter_is_reported_at_its_line_in_the_file() {
+        let (err, line) = evaluate_mdx_with("let a = store({});");
+
+        assert!(
+            err.contains(&format!("layout.op.mdx:{line}: store()")),
+            "expected line {line}, got: {err}"
+        );
     }
 }
