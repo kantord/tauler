@@ -520,9 +520,9 @@ fn render_evaluator(
     }
 }
 
-/// Forget every state the layout now in use did not declare. Called once a reload has
-/// succeeded; a failed reload keeps the old evaluator and never gets here, so it drops
-/// nothing.
+/// Forget every state the layout now in use did not declare. Called once a reload, or a
+/// rebuild for a screen change, has succeeded; a failed one keeps the old evaluator and
+/// never gets here, so it drops nothing.
 ///
 /// DECISION (local Stores, `tauler-core/src/local_store.rs`): a local Store is
 /// declared by a render, not by a module load, so "declared" is what the new
@@ -586,6 +586,9 @@ pub(crate) struct App {
     /// against the same data on its own schedule (ADR 0034).
     stream_values: tauler::units::SharedStreamValues,
     jsx_evaluator: Option<tauler::jsx::JsxEvaluator>,
+    /// The JS source `jsx_evaluator` was built from. A screen change rebuilds from this,
+    /// not from the layout file, which may be half-edited by then.
+    layout_js: String,
     /// Every Store of the layout (issue #271, `src/state.rs`). Owned here so it
     /// outlives each evaluator a reload replaces; the reconciler and draw runtimes
     /// are handed the same one, to read.
@@ -893,8 +896,9 @@ fn theme_after_reload(
 
 /// `base` (the layout's `ctx`) with the active theme under `theme` ([`Theme::ctx_json`]).
 ///
-/// The evaluators take it at construction, so every theme change has to rebuild them; a theme
-/// change always arrives as a layout reload (`handle_layout_reload`), which does.
+/// The evaluators take it at construction, so every change to it has to rebuild them: a theme
+/// change arrives as a layout reload (`handle_layout_reload`), a screen change goes through
+/// `rebuild_for_screen`.
 fn jsx_ctx_with_theme(base: &serde_json::Value, theme: &Theme) -> serde_json::Value {
     let mut ctx = base.clone();
     ctx["theme"] = theme.ctx_json();
@@ -961,6 +965,7 @@ impl App {
             stream_values: Default::default(),
             reconciler: None,
             jsx_evaluator: None,
+            layout_js: String::new(),
             state: Default::default(),
             handle,
             jsx_ctx,
@@ -1051,6 +1056,7 @@ impl App {
             stream_values: Default::default(),
             reconciler: None,
             jsx_evaluator: None,
+            layout_js: String::new(),
             state: Default::default(),
             handle,
             jsx_ctx,
@@ -1152,6 +1158,7 @@ impl App {
             stream_values: Default::default(),
             reconciler: None,
             jsx_evaluator: None,
+            layout_js: String::new(),
             state: Default::default(),
             handle,
             jsx_ctx,
@@ -1363,16 +1370,11 @@ impl App {
                 return;
             }
         };
-        let loaded = evaluator.loaded_paths();
         let eval_out = evaluator.eval(&self.stream_values.read().unwrap());
         match eval_out {
             Ok(out) => {
                 tracing::debug!(elapsed_ms = t.elapsed().as_millis(), "jsx eval");
-                self.apply_eval_result_dispatch(&out, None);
-                self.jsx_evaluator = Some(evaluator);
-                self.reconcile_import_watches(loaded);
-                self.spawn_reconciler(&source, &layout_path, &self.theme.clone());
-                self.spawn_draw_runtime(&source, &layout_path, &self.theme.clone());
+                self.install_evaluator(evaluator, &out, source, &layout_path);
             }
             Err(e) => tracing::error!(error = %e, "JSX eval error"),
         }
@@ -1412,7 +1414,7 @@ impl App {
     ///
     /// `ctx` is not part of an eval's [`tauler::jsx::EvalInputs`]: the render,
     /// reconciler and Draw runtimes are all built from the same `ctx` together,
-    /// so a future `ctx` refresh must reach all of them at once.
+    /// by [`Self::install_evaluator`].
     fn spawn_draw_runtime(&mut self, source: &str, layout_path: &std::path::Path, theme: &Theme) {
         self.figures.runtime = None;
         self.figures.generation += 1;
@@ -1429,6 +1431,69 @@ impl App {
         self.figures.requests.after_reload();
         if let Some(out) = &self.last_eval {
             self.figures.request(out);
+        }
+    }
+
+    /// Put `evaluator` and `out`, its eval, in use in place of whatever was: the
+    /// surfaces, the import watches, the reconciler and draw runtimes, the Stores.
+    fn install_evaluator(
+        &mut self,
+        evaluator: tauler::jsx::JsxEvaluator,
+        out: &tauler::jsx::EvalOutput,
+        source: String,
+        layout_path: &std::path::Path,
+    ) {
+        let loaded_paths = evaluator.loaded_paths();
+        // The old layout's runtime must not be asked for the new layout's
+        // figures; the new one is, once spawned below.
+        self.figures.runtime = None;
+        self.apply_eval_result_dispatch(out, None);
+        self.jsx_evaluator = Some(evaluator);
+        self.reconcile_import_watches(loaded_paths);
+        self.spawn_reconciler(&source, layout_path, &self.theme.clone());
+        // Every figure keeps its Picture until the new runtime's drawing
+        // replaces it; `store_drawn` drops the old layout's Pictures then.
+        self.spawn_draw_runtime(&source, layout_path, &self.theme.clone());
+        self.layout_js = source;
+        // After the old layout's reconciler and draw runtimes are gone, so neither
+        // reads a Store that has just vanished.
+        if let Some(evaluator) = self.jsx_evaluator.as_ref() {
+            drop_undeclared_states(&self.state, evaluator);
+        }
+    }
+
+    /// Rebuild the layout in use on the `ctx` a screen change left in `jsx_ctx`. Unlike a
+    /// reload, Streams, fonts and theme stay. `false` if there is no layout, or it fails
+    /// on the new `ctx`: the evaluator in use then stays, with the `ctx` it has.
+    fn rebuild_for_screen(&mut self) -> bool {
+        let (Some(_), Some(layout)) = (&self.jsx_evaluator, &self.layout_source) else {
+            return false;
+        };
+        let layout_path = layout.path().to_path_buf();
+        let rebuilt = render_evaluator(
+            &self.layout_js,
+            jsx_ctx_with_theme(&self.jsx_ctx, &self.theme),
+            &layout_path,
+            self.package_context(),
+            &self.state,
+        )
+        .and_then(|evaluator| {
+            let out = evaluator.eval(&self.stream_values.read().unwrap())?;
+            Ok((evaluator, out))
+        });
+        match rebuilt {
+            Ok((evaluator, out)) => {
+                let source = std::mem::take(&mut self.layout_js);
+                self.install_evaluator(evaluator, &out, source, &layout_path);
+                true
+            }
+            Err(e) => {
+                tracing::error!(
+                    error = %e,
+                    "the layout fails on the new screen, keeping the one in use with its old ctx"
+                );
+                false
+            }
         }
     }
 
@@ -1491,7 +1556,6 @@ impl App {
                 return false;
             }
         };
-        let loaded_paths = evaluator.loaded_paths();
         // Matches the emptied `stream_values` a successful reload commits below — the
         // new layout is evaluated exactly as it will be once installed, not against
         // stream data a reload is about to clear anyway. This eval only decides whether
@@ -1516,21 +1580,7 @@ impl App {
 
         self.handle.set_desired(vec![]);
         self.stream_values.write().unwrap().clear();
-        // The old layout's runtime must not be asked for the new layout's
-        // figures; the new one is, once spawned below.
-        self.figures.runtime = None;
-        self.apply_eval_result_dispatch(&out, None);
-        self.jsx_evaluator = Some(evaluator);
-        self.reconcile_import_watches(loaded_paths);
-        self.spawn_reconciler(&loaded.js_source, &layout_path, &self.theme.clone());
-        // Every figure keeps its Picture until the new runtime's drawing
-        // replaces it; `store_drawn` drops the old layout's Pictures then.
-        self.spawn_draw_runtime(&loaded.js_source, &layout_path, &self.theme.clone());
-        // After the old layout's reconciler and draw runtimes are gone, so neither
-        // reads a Store that has just vanished.
-        if let Some(evaluator) = self.jsx_evaluator.as_ref() {
-            drop_undeclared_states(&self.state, evaluator);
-        }
+        self.install_evaluator(evaluator, &out, loaded.js_source, &layout_path);
         self.reconcile_theme_file_watch(theme_source.file);
         tracing::info!("layout reloaded");
         true
@@ -1878,6 +1928,7 @@ impl App {
                     outputs,
                     primary_name,
                     context_dpr,
+                    context_dpi,
                 } => {
                     self.output_map = outputs
                         .iter()
@@ -1895,11 +1946,18 @@ impl App {
                     // on every hotplug/rotation, even with the panel-level split
                     // above fixed.
                     self.dpr = context_dpr;
+                    self.dpi = context_dpi;
+                    let old_ctx = self.jsx_ctx.clone();
                     if let Some(primary) = self.output_map.get(&self.output_name) {
                         let screen_width = (primary.width as f32 / self.dpr).round() as u32;
                         let screen_height = (primary.height as f32 / self.dpr).round() as u32;
                         self.jsx_ctx["screen_width"] = serde_json::json!(screen_width);
                         self.jsx_ctx["screen_height"] = serde_json::json!(screen_height);
+                        self.jsx_ctx["dpi"] = serde_json::json!(self.dpi);
+                        // On Wayland `ctx.output` is documented to be "wayland".
+                        if self.backend != "wayland" {
+                            self.jsx_ctx["output"] = serde_json::json!(self.output_name);
+                        }
                         self.screen_width_logical = screen_width;
                         self.screen_height_logical = screen_height;
                         tracing::info!(
@@ -1922,9 +1980,14 @@ impl App {
                             );
                         }
                     }
+                    // One change can send several events, and Wayland sends one at startup:
+                    // only a `ctx` that differs is worth a rebuild.
+                    let rebuilt = self.jsx_ctx != old_ctx && self.rebuild_for_screen();
+                    // Otherwise the panels still need placing on the new `output_map`.
                     let eval_out = self
                         .jsx_evaluator
                         .as_ref()
+                        .filter(|_| !rebuilt)
                         .map(|e| e.eval(&self.stream_values.read().unwrap()));
                     // `apply_eval_result_dispatch` re-reconciles with the just-updated
                     // `self.output_map` as reconcile context, so an anchored panel
@@ -2005,7 +2068,7 @@ mod tests {
     use tauler::config::TaulerConfig;
     use tauler::data::data_loop::{DataLoop, StreamSource};
     use tauler::layout::OutputInfo;
-    use tauler::presentation::SurfaceCommand;
+    use tauler::presentation::{PresenterEvent, SurfaceCommand};
     use tauler::render::worker::RenderJob;
     use tauler::surface::{SurfaceOutputs, SurfaceSets};
     use tauler::theme::Theme;
@@ -2049,7 +2112,7 @@ mod tests {
     /// A handler's state write reaches the screen in the Pass after the one that ran
     /// it, and handlers drained by one Pass cause one Tick between them (issue #271).
     ///
-    /// `App` needs a display server, so this is not `App::tick` itself: it is the real
+    /// This is not `App::tick` itself (`TestApp` below drives that): it is the real
     /// loop (`DataLoop::run`), a real evaluator and the real [`StateWake`], with the two
     /// steps of `App::tick` that matter restated in its order — decide whether to tick,
     /// then drain the presenter's events and run their handlers.
@@ -2167,10 +2230,10 @@ export default () => <div on_click={() => { desk.count += 1; }} data-count={desk
 
     // ---- `App`'s store across reloads (issue #271, P4) ----
     //
-    // `App` needs a display server, so these are not `App::handle_layout_reload`
-    // itself: they are its steps that touch state, in its order, through the two
-    // functions it calls — `render_evaluator` on the app's store, an eval that decides
-    // whether the reload goes ahead, and `drop_undeclared_states` only when it did.
+    // These are not `App::handle_layout_reload` itself: they are its steps that touch
+    // state, in its order, through the two functions it calls — `render_evaluator` on the
+    // app's store, an eval that decides whether the reload goes ahead, and
+    // `drop_undeclared_states` only when it did.
 
     /// What `App` keeps of a layout: the evaluator in use and the store that outlives it.
     struct Loaded {
@@ -3307,5 +3370,239 @@ export default () => <Counter />;
             interesting.lock().unwrap().is_empty(),
             "exit must remove exactly what enter recorded, leaking nothing"
         );
+    }
+
+    // ---- `ctx` across a screen change (issue #980) ----
+    //
+    // Only `App`'s constructors need a display server, so these drive the real
+    // `App::tick` on an `App` built without a presenter thread.
+
+    /// An `App` on a 1280x720 screen at 96 DPI, and the channel ends it is driven by.
+    struct TestApp {
+        app: super::App,
+        events: mpsc::Sender<PresenterEvent>,
+        items: mpsc::Sender<((String, Option<String>), String)>,
+        _commands: mpsc::Receiver<SurfaceCommand>,
+        _dir: tempfile::TempDir,
+    }
+
+    impl TestApp {
+        fn new(backend: &'static str, layout: &str) -> Self {
+            use std::sync::{Arc, Mutex};
+            tauler::init_global_ctx(tauler::config::FontConfig::default());
+            let dir = tempfile::tempdir().expect("tempdir");
+            std::fs::write(dir.path().join("layout.jsx"), layout).expect("write layout");
+            let (events, event_rx) = mpsc::channel();
+            let (items, item_rx) = mpsc::channel();
+            let (reload_tx, reload_rx) = mpsc::channel();
+            let (outputs, _commands) = test_outputs();
+            let (data_loop, handle) = DataLoop::new();
+            let watcher = notify::recommended_watcher(|_: notify::Result<notify::Event>| {})
+                .expect("build watcher");
+            let figures = super::Figures::new(data_loop.notifier());
+            #[cfg(target_os = "linux")]
+            let (a11y, a11y_rx) = tauler::a11y::A11y::new(data_loop.notifier());
+            // As `new_x11` and `new_wayland` have it before the first event.
+            let (output_name, ctx_output) = match backend {
+                "wayland" => ("", "wayland"),
+                _ => ("DP-1", "DP-1"),
+            };
+            let mut app = super::App {
+                theme: Theme::default_theme(),
+                config_dir: dir.path().to_path_buf(),
+                layout_source: tauler::layout_source::LayoutSource::detect(dir.path()),
+                dpr: 1.0,
+                dpi: 96.0,
+                backend,
+                output_name: output_name.to_string(),
+                screen_width_logical: 1280,
+                screen_height_logical: 720,
+                output_map: HashMap::from([(
+                    output_name.to_string(),
+                    output(output_name, 0, 0, 1280, 720, 1.0),
+                )]),
+                surfaces: SurfaceSets::new(),
+                import_watches: super::OptativeSet::new(),
+                theme_file_watch: super::OptativeSet::new(),
+                watcher: Arc::new(Mutex::new(watcher)),
+                interesting: Default::default(),
+                stream_values: Default::default(),
+                jsx_evaluator: None,
+                layout_js: String::new(),
+                state: Default::default(),
+                reconciler: None,
+                handle,
+                jsx_ctx: serde_json::json!({
+                    "output": ctx_output, "dpi": 96.0, "screen_width": 1280, "screen_height": 720,
+                }),
+                item_rx,
+                bin_reload_rx: mpsc::channel().1,
+                reload_rx,
+                fetch_manager: Arc::new(tauler::pkg::fetch_manager::FetchManager::new(reload_tx)),
+                pkg_cache_root: dir.path().join("pkg"),
+                d3_fetcher: Arc::new(tauler::d3_figure::fetch::Fetcher::offline(
+                    dir.path().join("d3"),
+                )),
+                stop: Default::default(),
+                last_tick: Default::default(),
+                outputs,
+                event_rx,
+                module_event_txs: Default::default(),
+                capture: None,
+                outbox: super::Outbox::new(),
+                presenter_thread: None,
+                #[cfg(target_os = "linux")]
+                a11y,
+                #[cfg(target_os = "linux")]
+                a11y_rx,
+                state_wake: StateWake::new(data_loop.notifier()),
+                figures,
+                held: None,
+                last_eval: None,
+            };
+            app.initial_load();
+            let app = Self {
+                app,
+                events,
+                items,
+                _commands,
+                _dir: dir,
+            };
+            assert_eq!(
+                app.layout()["data-ctx"],
+                serde_json::json!([1280, 720, ctx_output, 96, 640]),
+                "precondition: the first load reads the startup ctx"
+            );
+            app
+        }
+
+        /// The primary becomes `primary`, 3840x2160 at scale 2, and one Pass runs.
+        fn change_screen(&mut self, primary: &str, dpi: f32) {
+            let event = PresenterEvent::OutputsChanged {
+                outputs: vec![output(primary, 0, 0, 3840, 2160, 2.0)],
+                primary_name: primary.to_string(),
+                context_dpr: 2.0,
+                context_dpi: dpi,
+            };
+            self.events.send(event).unwrap();
+            self.app.tick();
+        }
+
+        /// The latest eval's layout: what the bar shows.
+        fn layout(&self) -> &serde_json::Value {
+            &self.app.last_eval.as_ref().expect("an eval").layout
+        }
+    }
+
+    /// `data-ctx` ends with a value computed from `ctx` when the module loads.
+    const CTX_LAYOUT: &str = r#"
+import { store } from 'tauler';
+const HALF = ctx.screen_width / 2;
+const desk = store({ count: 0 });
+export default () => {
+    const shown = [ctx.screen_width, ctx.screen_height, ctx.output, ctx.dpi, HALF];
+    return <root data-ctx={shown} data-load={useStringStream('load')} data-count={desk.count}
+        on_click={() => { desk.count += 1; }}>
+        <panel id="bar" width={ctx.screen_width} height={30} />
+    </root>;
+};
+"#;
+
+    #[test]
+    fn a_screen_change_reaches_every_ctx_field_and_what_a_module_computed_from_it() {
+        let mut app = TestApp::new("x11", CTX_LAYOUT);
+
+        app.change_screen("HDMI-1", 192.0);
+
+        assert_eq!(
+            app.layout()["data-ctx"],
+            serde_json::json!([1920, 1080, "HDMI-1", 192, 960])
+        );
+        assert_eq!(app.app.dpi, 192.0, "modules are told the new DPI too");
+    }
+
+    #[test]
+    fn a_screen_change_on_wayland_keeps_the_documented_output_and_dpi() {
+        let mut app = TestApp::new("wayland", CTX_LAYOUT);
+
+        app.change_screen("eDP-1", 96.0);
+
+        assert_eq!(
+            app.layout()["data-ctx"],
+            serde_json::json!([1920, 1080, "wayland", 96, 960])
+        );
+    }
+
+    /// A screen change is not a reload: Streams are not emptied and Stores are kept.
+    #[test]
+    fn a_screen_change_keeps_stream_values_and_stores() {
+        let mut app = TestApp::new("x11", CTX_LAYOUT);
+        let load = (("load".to_string(), None), "0.5".to_string());
+        app.items.send(load).unwrap();
+        let click = app.layout()["on_click"]["$handler"].as_i64().unwrap();
+        let evaluator = app.app.jsx_evaluator.as_ref().unwrap();
+        let outcome = evaluator.invoke_handler_outcome(click, &serde_json::Value::Null);
+        assert!(outcome.state_changed, "precondition: the handler wrote");
+
+        app.change_screen("HDMI-1", 192.0);
+
+        let layout = app.layout();
+        assert_eq!(layout["data-ctx"][0], 1920, "the layout has the new ctx");
+        assert_eq!(layout["data-load"], "0.5");
+        assert_eq!(layout["data-count"], 1);
+    }
+
+    /// The reconciler has its own evaluator, so its Units need the new `ctx` too.
+    #[test]
+    fn a_screen_change_reaches_the_units() {
+        let dir = tempfile::tempdir().unwrap();
+        let log = dir.path().join("log");
+        let unit = r#"
+const Width = unit({
+    key: (i) => i.name,
+    value: (i) => i.px,
+    reconciler: optativeSet({ observe: () => [] }),
+    enterOne: (i) => { sh`echo ${i.px} >> __LOG__`; },
+});
+export default"#
+            .replace("__LOG__", log.to_str().unwrap());
+        let layout = CTX_LAYOUT
+            .replace("export default", &unit)
+            .replace("<panel", "<Width name=\"w\" px={ctx.screen_width} /><panel");
+        let mut app = TestApp::new("x11", &layout);
+
+        app.change_screen("HDMI-1", 192.0);
+
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        loop {
+            let seen = std::fs::read_to_string(&log).unwrap_or_default();
+            if seen.lines().any(|l| l == "1920") {
+                break;
+            }
+            assert!(
+                std::time::Instant::now() < deadline,
+                "no Unit saw the new width: {seen:?}"
+            );
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+    }
+
+    #[test]
+    fn a_layout_that_fails_on_the_new_screen_keeps_the_evaluator_in_use() {
+        let fail = "if (ctx.screen_width === 1920) throw new Error('no');";
+        for (place, before) in [("module", "const HALF"), ("render", "const shown")] {
+            let layout = CTX_LAYOUT.replace(before, &format!("{fail}\n{before}"));
+            let mut app = TestApp::new("x11", &layout);
+
+            app.change_screen("HDMI-1", 192.0);
+
+            // A later Tick still evaluates, so the bar keeps following its Streams.
+            let load = (("load".to_string(), None), "0.5".to_string());
+            app.items.send(load).unwrap();
+            app.app.tick();
+            assert!(app.app.jsx_evaluator.is_some(), "{place}");
+            assert_eq!(app.layout()["data-ctx"][0], 1280, "{place}");
+            assert_eq!(app.layout()["data-load"], "0.5", "{place}");
+        }
     }
 }

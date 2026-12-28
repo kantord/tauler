@@ -100,10 +100,11 @@ Workspace list on top, status cards below.
 | `ctx.dpi` | display DPI; always 96 on Wayland |
 | `ctx.theme` | the active theme: `{ name, mode, colors }` — see [Colours as values](/docs/themes/#colours-as-values), and `themeColor` for a colour at an alpha |
 
-- **Save the layout file to pick up a new screen size.** `ctx` keeps its values until
-  the layout reloads. A screen that changes size after that does not change `ctx`.
-- **Restart Tauler to pick up a new primary screen or DPI.** `ctx.output` and `ctx.dpi`
-  keep their startup values even after a reload.
+- **`ctx` follows the screen.** When the primary screen, its size or the DPI changes,
+  Tauler runs the whole layout file again with the new `ctx`. A value computed from `ctx`
+  outside `render` is up to date too. Stream values and stores are kept.
+- **On X11, a new `Xft.dpi` on its own is not noticed.** Tauler reads it again when a
+  screen changes.
 
 On X11, read [`tauler:outputs`](/docs/data/built-in-streams/) for every screen that is
 switched on, not only the primary one. [Backends](/docs/backends/) says where each

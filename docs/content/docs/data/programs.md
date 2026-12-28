@@ -160,8 +160,8 @@ The values differ by backend:
 
 When its content changes, Tauler stops the program and starts it again, and the new
 event is the first line the new run reads. That happens when the layout gives different
-settings, or when the primary screen or its size changes. `dpi` keeps the value it had
-when Tauler started. Each run of the program gets one `init` line, always the first.
+settings, or when the primary screen, its size or the DPI changes. Each run of the program
+gets one `init` line, always the first.
 
 ### An event
 

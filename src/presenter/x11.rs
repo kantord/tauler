@@ -121,13 +121,14 @@ pub(crate) fn run_x11_presenter_thread(
                     let new_map = build_output_map(&pt.dm.conn, pt.dm.root);
                     let primary_name =
                         resolve_primary_output_name(&pt.dm.conn, pt.dm.root, &new_map);
-                    let (_dpi, context_dpr) = context_dpi_dpr(&pt.dm.conn, pt.dm.root);
+                    let (context_dpi, context_dpr) = context_dpi_dpr(&pt.dm.conn, pt.dm.root);
                     let outputs: Vec<OutputInfo> = new_map.values().cloned().collect();
                     pt.dm.output_map = Arc::new(new_map);
                     let _ = event_tx.send(PresenterEvent::OutputsChanged {
                         outputs,
                         primary_name,
                         context_dpr,
+                        context_dpi,
                     });
                 }
                 x11rb::protocol::Event::RandrNotify(e)
@@ -139,13 +140,14 @@ pub(crate) fn run_x11_presenter_thread(
                     let new_map = build_output_map(&pt.dm.conn, pt.dm.root);
                     let primary_name =
                         resolve_primary_output_name(&pt.dm.conn, pt.dm.root, &new_map);
-                    let (_dpi, context_dpr) = context_dpi_dpr(&pt.dm.conn, pt.dm.root);
+                    let (context_dpi, context_dpr) = context_dpi_dpr(&pt.dm.conn, pt.dm.root);
                     let outputs: Vec<OutputInfo> = new_map.values().cloned().collect();
                     pt.dm.output_map = Arc::new(new_map);
                     let _ = event_tx.send(PresenterEvent::OutputsChanged {
                         outputs,
                         primary_name,
                         context_dpr,
+                        context_dpi,
                     });
                 }
                 x11rb::protocol::Event::Expose(e) => {

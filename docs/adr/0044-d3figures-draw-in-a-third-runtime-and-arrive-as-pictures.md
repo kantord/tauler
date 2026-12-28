@@ -91,8 +91,8 @@ Taking the snapshot costs ~4 µs per eval.
 > of this amendment stands for Stream values.
 
 `ctx` is not in the snapshot. The render, reconciler and Draw runtimes are all built from
-the same `ctx` together, on every layout load, so it cannot differ between them; a future
-`ctx` refresh has to reach all of them at once.
+the same `ctx` together, on every layout load and on every screen change that alters `ctx`,
+so it cannot differ between them.
 
 The reconciler (ADR 0034) still reads fresh values. A Sweep run against slightly stale
 values converges on the next round; a draw cannot, because it has to find the exact key it
