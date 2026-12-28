@@ -138,6 +138,9 @@ pub enum PresenterEvent {
         /// with that value on every Screens-changed event is what let the bug recur
         /// after any hotplug even with a one-time panel-level fix).
         context_dpr: f32,
+        /// The DPI `ctx.dpi` and a service's init event report. Carried beside
+        /// `context_dpr`, not derived from it: on Wayland it is 96 whatever the scale.
+        context_dpi: f32,
     },
     /// A pointer event, routed back for hit-testing in the pipeline.
     Pointer(PointerEvent),

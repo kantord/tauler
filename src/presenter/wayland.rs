@@ -51,6 +51,7 @@ pub(crate) fn run_wayland_presenter_thread(
                                     // (not a separate Xft.dpi-style value — that split is
                                     // X11-only) is already the number layout math should use.
                                     context_dpr: report.context_dpr,
+                                    context_dpi: 96.0,
                                 });
                             }
                         }

@@ -94,9 +94,11 @@ still works, and is checked when `layout.op.mdx` doesn't exist. New setups shoul
 
 ## `ctx`
 
-`ctx` is a global object Tauler sets when it loads the layout. Treat it as read-only. It
-keeps those values until the layout reloads: a screen that changes size after that does
-not change `ctx`, so save the layout file to pick up the new size. `ctx.output` and `ctx.dpi` keep their startup values even after a reload; restart Tauler to pick up a new primary screen or DPI.
+`ctx` is a global object Tauler sets when it loads the layout. Treat it as read-only. When
+the primary screen, its size or the DPI changes, Tauler runs the whole layout file again
+with the new `ctx`, so a value computed from `ctx` outside `render` is up to date too. Stream
+values and stores are kept. On X11, a new `Xft.dpi` on its own is not noticed: Tauler reads
+it again when a screen changes.
 
 | field | description |
 |---|---|
