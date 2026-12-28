@@ -954,8 +954,9 @@ impl ModuleNames {
     }
 }
 
-/// Runs the Store pass on one file; a refusal becomes a thrown `SyntaxError` that reads
-/// `<module>:<line>: <what is wrong>`, which is what the load then fails with.
+/// Runs the Store pass on one file; a refusal, or a parse error, becomes a thrown
+/// `SyntaxError` that reads `<module>:<line>: <what is wrong>`, which is what the load
+/// then fails with.
 fn name_stores<'js>(
     ctx: &rquickjs::Ctx<'js>,
     source: &str,
@@ -1857,13 +1858,12 @@ impl JsxEvaluator {
                 // for the layout file itself its file name — or `@gh/owner/repo/<path
                 // in the Package>` for a Package's file (`ModuleNames::name_of`).
                 //
-                // The line in a refusal counts lines of `source`. For a
-                // `layout.op.mdx` that is the body after the frontmatter
-                // (`layout_source::parse_source` hands it over byte for byte), so the
-                // line is low by the frontmatter's length — the same offset every
-                // QuickJS error in a layout file already has. Imports are exact.
-                // Both are fixed together in
-                // https://github.com/kantord/tauler/issues/837.
+                // The line in a refusal, or in a parse error, is the line of the layout
+                // file (`LoadedLayout::js_source`). A line in a QuickJS stack counts
+                // lines of what `transform_source` printed, which starts at the first
+                // statement: the blank lines above it are put back here, so the
+                // frontmatter is counted. Such a line can still be off where the printer
+                // laid the body out differently (blank lines, wrapped JSX).
                 //
                 // The docs site runs the same pass on every example before its own
                 // transform (`example_js` in `tauler-docgen/src/web.rs`).
@@ -1873,7 +1873,9 @@ impl JsxEvaluator {
                     .unwrap_or_else(|| "layout.jsx".to_string());
                 let named =
                     name_stores(&qjs_ctx, source, "layout.jsx", &layout_module, &store_token)?;
-                let js_source = optative_script::jsx::transform_source(&named, "layout.jsx");
+                let blank_lines = named.len() - named.trim_start_matches('\n').len();
+                let js_source = "\n".repeat(blank_lines)
+                    + &optative_script::jsx::transform_source(&named, "layout.jsx");
                 let module = rquickjs::Module::declare(qjs_ctx.clone(), "layout.jsx", js_source)?;
                 if let Some(path) = layout_path {
                     set_import_meta(&module, path)?;

@@ -43,7 +43,8 @@ this change does.
 So `layout.op.mdx`'s frontmatter is extracted by tauler itself, with a plain text search
 (`layout_source::split_frontmatter`): a line that is exactly `---`, then arbitrary YAML
 lines, then another line that is exactly `---`. Everything after the closing fence is the
-JS/JSX body, passed to `JsxEvaluator` **byte-for-byte unchanged** — the same
+JS/JSX body, passed to `JsxEvaluator` **unchanged**, below as many blank lines as the
+frontmatter took so that errors name the right line — the same
 `export default function render() {...}` shape a layout file has always used. No markdown
 parsing, no lowering, no dependency on `optative-script-mdx` at all.
 
