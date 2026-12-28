@@ -2,4 +2,4 @@
 source: tauler-docgen/src/main.rs
 expression: svg_hash(&bytes)
 ---
-f802fd1e061d2940  (3107 bytes)
+100bf0bedd12e978  (2703 bytes)
