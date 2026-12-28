@@ -377,8 +377,8 @@ function throttledApply(fn, waitMs = 200) {
 
 const reloadWaybar = throttledApply(() => sh`pkill -SIGUSR2 waybar`)
 
-const Config = ConfigFile({ path: '~/.config/waybar/config.jsonc', render: renderConfig, apply: reloadWaybar })
-const Style = ConfigFile({ path: '~/.config/waybar/style.css', render: renderStyle, apply: reloadWaybar })
+const Config = ConfigFile({ path: '~/.config/waybar/config.jsonc', render: () => JSON.stringify({ layer: 'top' }), apply: reloadWaybar })
+const Style = ConfigFile({ path: '~/.config/waybar/style.css', render: () => '* { font-size: 13px; }', apply: reloadWaybar })
 ```
 
 **The target can still read the old second file.** The reload fires right after the first

@@ -143,7 +143,7 @@ position. See [the rules for dispatch](/docs/data/dispatch/#rules).
 | `props` | object, optional | Settings for the program, as JSON. Sent in the startup event. When they change, Tauler starts the program again with the new ones. Equal settings change nothing. |
 
 When two calls give the same key in `props`, the call that runs first keeps it. Children
-run before the component they are passed to: in `<Bar><Label /></Bar>`, `Label` runs
+run before the component they are passed to: in `<Row><Label /></Row>`, `Label` runs
 first.
 
 Returns `[state, dispatch]`:

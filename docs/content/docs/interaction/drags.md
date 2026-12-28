@@ -50,10 +50,13 @@ import { Slider } from "@ui/slider";
 
 ### Send a position to a program
 
-Return a list of events from the handler:
+Return a list of events from the handler. This one sets the volume through the program in
+[Offload state to an external program](/docs/data/services/):
 
 ```jsx
-<div on_drag={(p) => [lights.setLevel({ level: Math.round(p.x / p.width * 100) })]} />
+const [, dispatch] = useService("~/.config/tauler/bin/volume");
+
+<div on_drag={(p) => [dispatch.set({ value: Math.round(p.x / p.width * 100) })]} />
 ```
 
 ### Read how far the pointer has moved
@@ -61,6 +64,8 @@ Return a list of events from the handler:
 Subtract the press point. It needs no scale:
 
 ```jsx
+const dial = store({ turn: 0 });
+
 <div on_drag={(p) => { dial.turn = p.x - p.press_x; }} />
 ```
 
@@ -77,7 +82,9 @@ const level = Math.max(0, Math.min(100, Math.round(p.x / p.width * 100)));
 Round to a step:
 
 ```jsx
-<div on_drag={(p) => [lights.setLevel({ level: Math.round(p.x / p.width * 20) * 5 })]} />
+const [, dispatch] = useService("~/.config/tauler/bin/volume");
+
+<div on_drag={(p) => [dispatch.set({ value: Math.round(p.x / p.width * 20) * 5 })]} />
 ```
 
 ## Rules

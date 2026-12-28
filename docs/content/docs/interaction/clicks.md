@@ -51,12 +51,12 @@ One gesture can address several programs, one event each:
 
 ```jsx
 const [, i3] = useService("~/.cargo/bin/tauler-i3");
-const [, notify] = useService("~/.cargo/bin/tauler-notify");
+const [notes, notify] = useService("~/.cargo/bin/tauler-notify");
 
-on_click={[
-  i3.switchWorkspace({ workspace: ws.name }),
-  notify.dismiss({ id: n.id }),
-]}
+<div on_click={[
+  i3.switchWorkspace({ workspace: "1: web" }),
+  ...(notes?.notifications ?? []).map((n) => notify.dismiss({ id: n.id })),
+]}>web, and clear notifications</div>
 ```
 
 ### Change a value the layout keeps
@@ -69,10 +69,13 @@ Give a function that writes a store. It returns nothing. This one resets the cou
 
 ### Decide what to send when the click happens
 
-Give a function that returns the list. It receives the pointer:
+Give a function that returns the list. It receives the pointer. This one sets the volume
+through the program in [Offload state to an external program](/docs/data/services/):
 
 ```jsx
-<div class="h-2 w-full" on_click={(p) => [player.seek({ fraction: p.x / p.width })]} />
+const [, dispatch] = useService("~/.config/tauler/bin/volume");
+
+<div class="h-2 w-full" on_click={(p) => [dispatch.set({ value: Math.round(p.x / p.width * 100) })]} />
 ```
 
 ### React to the right button only

@@ -141,19 +141,13 @@ a knob anywhere turns it by nothing. It follows your hand instead of jumping to 
 **Turn a knob by the rim.** A press or drag near the centre is ignored.
 
 ```jsx
+import { store } from "tauler";
 import { Knob } from "@ui/knob";
 
-const [audio, dispatch] = useService("~/.config/tauler/bin/volume");
+const dial = store({ deg: 0 });
 
-<Knob
-  value={audio?.balance ?? 0}
-  step={5}
-  on_change={deg => dispatch.setBalance({ deg })}
-/>
+<Knob value={dial.deg} step={5} on_change={deg => { dial.deg = deg; }} />
 ```
-
-This assumes a `volume` program that also prints a `balance` and handles `setBalance`. The
-one in [Offload state to an external program](/docs/data/services/) handles only `set`.
 
 `<Knob>` reports an angle in degrees. 0 points up, and the angle grows clockwise. It wraps
 into 0–360, so turning past the top comes round rather than running off the end. It does
@@ -170,7 +164,9 @@ Nothing else drags unless you ask. To write a Control of your own, put `on_drag`
 block-level element:
 
 ```jsx
-<div class="w-[120px] h-[16px]" on_drag={p => [lights.setLevel({ level: Math.round(p.x / p.width * 100) })]} />
+const [, dispatch] = useService("~/.config/tauler/bin/volume");
+
+<div class="w-[120px] h-[16px]" on_drag={p => [dispatch.set({ value: Math.round(p.x / p.width * 100) })]} />
 ```
 
 [Build a control that drags](/docs/interaction/drags/) covers `on_drag`: the pointer it
