@@ -58,8 +58,12 @@ fn site_dir() -> PathBuf {
 /// any font of its own — the shapes were fixed when the screenshot was rendered.
 fn rasterize_svg(path: &Path) -> Result<image::RgbaImage, String> {
     let data = std::fs::read(path).map_err(|e| format!("reading {}: {e}", path.display()))?;
-    let tree = resvg::usvg::Tree::from_data(&data, &resvg::usvg::Options::default())
-        .map_err(|e| format!("parsing {}: {e}", path.display()))?;
+    let tree = resvg::usvg::Tree::from_data(
+        &data,
+        &resvg::usvg::Options::default(),
+        &resvg::usvg::Resolvers::default(),
+    )
+    .map_err(|e| format!("parsing {}: {e}", path.display()))?;
     let size = tree.size().to_int_size();
     let mut pixmap = resvg::tiny_skia::Pixmap::new(size.width(), size.height())
         .ok_or_else(|| format!("empty canvas for {}", path.display()))?;
