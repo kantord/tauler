@@ -53,7 +53,7 @@ Type the lines Tauler would write:
 
 ```
 $ ~/.config/tauler/bin/counter
-{"type":"init","output":"DP-2","dpi":96.0,"screen_width":1920,"screen_height":1080}
+{"type":"init","backend":"x11","output":"DP-2","dpi":96.0,"screen_width":1920,"screen_height":1080}
 {"count": 0}
 {"type":"add","by":2}
 {"count": 2}
@@ -136,6 +136,7 @@ The first line Tauler writes. It is one JSON object:
 | key | type | description |
 |---|---|---|
 | `type` | string | Always `"init"`. |
+| `backend` | string | The [backend](/docs/backends/) Tauler runs on: `"x11"`, `"wayland"` or `"macos"`. |
 | `output` | string | The name of the primary screen, such as `"DP-2"`. On Wayland, an empty string until the compositor reports its screens. |
 | `dpi` | number | The DPI behind Tauler's default scale. A panel with `output` on X11 uses its screen's own density instead. Always `96` on Wayland, whatever the screen's scale; the scale factor times 96 on macOS. |
 | `screen_width`, `screen_height` | number | The size of the primary screen, in logical pixels. On Wayland, 1920 by 1080 until the compositor reports its screens. |

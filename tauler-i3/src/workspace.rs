@@ -11,8 +11,8 @@ pub struct Workspace {
 
 /// Returns true if `workspace_output` matches the given `filter`.
 ///
-/// An empty `filter` means "show all outputs" (used by Wayland callers that
-/// have no per-monitor filtering), so every `workspace_output` value passes.
+/// An empty `filter` means "show all outputs" (on Wayland, until the compositor
+/// has reported its outputs), so every `workspace_output` value passes.
 /// A non-empty `filter` requires an exact match.
 pub fn workspace_matches_output(workspace_output: &str, filter: &str) -> bool {
     filter.is_empty() || workspace_output == filter

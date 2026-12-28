@@ -74,9 +74,9 @@ One JSON object per line:
 
 ## Settings it reads
 
-`tauler-i3` reads two keys of [the startup event](/docs/data/programs/#the-startup-event):
-`output`, the name of the screen it lists workspaces for, and `gaps`. It writes nothing
-until the event arrives.
+`tauler-i3` reads three keys of [the startup event](/docs/data/programs/#the-startup-event):
+`output`, the name of the screen it lists workspaces for, `backend`, and `gaps`. It writes
+nothing until the event arrives.
 
 Tauler runs one `tauler-i3` for each `bin` path, however many panels or components name
 it, and the `output` in its startup event is always the primary screen. Moving the call
@@ -111,6 +111,10 @@ it applies them again:
 - on every workspace event;
 - when the declared `gaps` change.
 
+When `backend` is `"wayland"`, as it is under sway, `tauler-i3` writes no gaps at all. The
+compositor already keeps windows clear of an [anchored panel](/docs/backends/#wayland), and
+gaps would reserve the same space a second time.
+
 When the focused workspace is on a different screen than the program's own, it sets all
 four sides to `0` instead.
 
@@ -128,9 +132,7 @@ them under sway the same way as under i3.
 Under sway, `focused_windows` lists only Xwayland windows: the program counts a node as a
 window only if the IPC tree gives it an X11 window id, and native Wayland windows have none.
 
-One thing was not checked:
-
-- Whether setting `gaps` behaves the same way under sway.
+It writes no [gaps](#gaps) when Tauler runs on Wayland.
 
 ## When something goes wrong
 

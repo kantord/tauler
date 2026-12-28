@@ -161,7 +161,7 @@ pub struct GapOverrides {
 }
 
 /// Bar facts from the init event. Physical pixels; `right` is 0 with no
-/// right-anchored panel, `output` is empty in Wayland mode.
+/// right-anchored panel, `output` is empty until tauler knows its name.
 #[derive(Debug, Clone)]
 pub struct BarConfig {
     pub output: String,
@@ -233,10 +233,10 @@ pub fn gaps_command(gaps: &Gaps) -> String {
     .join("; ")
 }
 
-/// Wayland reserves panel space via the layer-shell exclusive zone instead,
-/// and sends an empty output.
-pub fn gap_management_enabled(bar_output: &str) -> bool {
-    !bar_output.is_empty()
+/// Wayland reserves panel space via the layer-shell exclusive zone instead.
+/// Older tauler versions send no backend, only an empty output on Wayland.
+pub fn gap_management_enabled(backend: Option<&str>, bar_output: &str) -> bool {
+    backend != Some("wayland") && !bar_output.is_empty()
 }
 
 /// Writes unconditionally. Caching what was applied would be unsound: i3
@@ -452,17 +452,17 @@ mod tests {
 
     #[test]
     fn gap_management_is_disabled_for_empty_output() {
-        assert!(!gap_management_enabled(""));
+        assert!(!gap_management_enabled(None, ""));
     }
 
     #[test]
     fn gap_management_is_enabled_for_named_output() {
-        assert!(gap_management_enabled("X11-1"));
+        assert!(gap_management_enabled(None, "X11-1"));
     }
 
     #[test]
     fn gap_management_is_enabled_for_randr_output() {
-        assert!(gap_management_enabled("DP-2"));
+        assert!(gap_management_enabled(Some("x11"), "DP-2"));
     }
 
     /// Build a `swayipc::Workspace` fixture. Like `Node` and `WorkspaceEvent`

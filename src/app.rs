@@ -320,6 +320,7 @@ fn merge_module_props(
 /// file now states it as a prop (`useService(bin, { gaps })`), which passes through
 /// untouched.
 fn make_mod_init_value(
+    backend: &str,
     output_name: &str,
     dpi: f32,
     screen_width_logical: u32,
@@ -327,6 +328,7 @@ fn make_mod_init_value(
 ) -> serde_json::Value {
     serde_json::json!({
         "type": "init",
+        "backend": backend,
         "output": output_name,
         "dpi": dpi,
         "screen_width": screen_width_logical,
@@ -566,6 +568,8 @@ pub(crate) struct App {
     layout_source: Option<tauler::layout_source::LayoutSource>,
     dpr: f32,
     dpi: f32,
+    /// "x11", "wayland" or "macos"; reported to modules.
+    backend: &'static str,
     output_name: String,
     screen_width_logical: u32,
     screen_height_logical: u32,
@@ -944,6 +948,7 @@ impl App {
             layout_source,
             dpr,
             dpi,
+            backend: "x11",
             output_name,
             screen_width_logical,
             screen_height_logical,
@@ -1033,6 +1038,7 @@ impl App {
             layout_source,
             dpr: initial_dpr,
             dpi: 96.0,
+            backend: "wayland",
             output_name: String::new(),
             screen_width_logical: screen_width,
             screen_height_logical: screen_height,
@@ -1133,6 +1139,7 @@ impl App {
             layout_source,
             dpr,
             dpi: dpr * DEFAULT_DPI,
+            backend: "macos",
             output_name,
             screen_width_logical,
             screen_height_logical,
@@ -1270,6 +1277,7 @@ impl App {
             self.screen_width_logical,
             self.screen_height_logical,
         );
+        let backend = self.backend;
         let output_name = self.output_name.clone();
         apply_eval_result(
             &resolved_out,
@@ -1279,7 +1287,7 @@ impl App {
             &self.handle,
             &mut self.surfaces,
             &mut self.outputs,
-            &move || make_mod_init_value(&output_name, dpi, sw, sh),
+            &move || make_mod_init_value(backend, &output_name, dpi, sw, sh),
             trace,
         )
     }
@@ -2703,19 +2711,16 @@ export default () => <Counter />;
     }
 
     fn wayland_mod_init() -> serde_json::Value {
-        make_mod_init_value("", 96.0, 0, 0)
+        make_mod_init_value("wayland", "DP-1", 96.0, 0, 0)
     }
 
-    /// Claim: output field must be "" (empty string), NOT "wayland" or any compositor name.
-    /// fetch_workspaces in tauler-i3 filters all workspaces when output is non-empty.
+    /// A named output must not hide that the backend is Wayland: tauler-i3
+    /// relies on `backend` to leave gaps alone.
     #[test]
-    fn mod_init_wayland_output_is_empty_string() {
+    fn mod_init_wayland_with_named_output_reports_backend() {
         let result = wayland_mod_init();
-        assert_eq!(
-            result["output"].as_str(),
-            Some(""),
-            "output must be empty string — if it is \"wayland\", fetch_workspaces filters all workspaces"
-        );
+        assert_eq!(result["output"].as_str(), Some("DP-1"));
+        assert_eq!(result["backend"].as_str(), Some("wayland"));
     }
 
     #[test]
