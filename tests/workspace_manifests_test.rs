@@ -207,3 +207,85 @@ fn rust_versions_agree_across_files() {
          requirement (Renovate normally does this)"
     );
 }
+
+// The wasm-bindgen version is written in several files too: the crate pins and the
+// `wasm-bindgen-cli` installs. The CLI may refuse to process a module built against a
+// different version of the crate. Renovate normally moves them together (see the
+// wasm-bindgen rule in renovate.json); this test catches the ones it leaves behind.
+
+/// The X.Y.Z in a manifest's `wasm-bindgen = "=X.Y.Z"`.
+fn wasm_bindgen_crate_pin(root: &Path, manifest: &str) -> String {
+    fs::read_to_string(root.join(manifest))
+        .unwrap()
+        .lines()
+        .find_map(|l| l.strip_prefix("wasm-bindgen = \"="))
+        .and_then(|rest| rest.split('"').next())
+        .unwrap_or_else(|| panic!("{manifest} has no `wasm-bindgen = \"=X.Y.Z\"` pin"))
+        .to_string()
+}
+
+/// Every `cargo install wasm-bindgen-cli --version X.Y.Z` under `.github/workflows`, as
+/// (file, version).
+fn workflow_wasm_bindgen_cli_pins(root: &Path) -> Vec<(String, String)> {
+    let mut pins = Vec::new();
+    for entry in fs::read_dir(root.join(".github/workflows"))
+        .expect("workflows are readable")
+        .flatten()
+    {
+        let name = format!(".github/workflows/{}", entry.file_name().to_string_lossy());
+        let Ok(text) = fs::read_to_string(entry.path()) else {
+            continue;
+        };
+        for rest in text
+            .split("cargo install wasm-bindgen-cli --version ")
+            .skip(1)
+        {
+            let version = rest.split_whitespace().next().unwrap_or_default();
+            pins.push((name.clone(), version.to_string()));
+        }
+    }
+    pins.sort();
+    pins
+}
+
+/// The X.Y.Z in the justfile's `WASM_BINDGEN_VERSION := "X.Y.Z"`.
+fn justfile_wasm_bindgen_version(justfile: &str) -> String {
+    justfile
+        .lines()
+        .find_map(|l| l.strip_prefix("WASM_BINDGEN_VERSION := \""))
+        .and_then(|rest| rest.split('"').next())
+        .expect("the justfile has a `WASM_BINDGEN_VERSION := \"X.Y.Z\"` line")
+        .to_string()
+}
+
+#[test]
+fn wasm_bindgen_versions_agree_across_files() {
+    let root = repo_root();
+    let expected = wasm_bindgen_crate_pin(&root, "tauler-core/Cargo.toml");
+
+    let mut pins = workflow_wasm_bindgen_cli_pins(&root);
+    assert!(
+        !pins.is_empty(),
+        "found no `cargo install wasm-bindgen-cli --version` pins in the workflows"
+    );
+    pins.push((
+        "tauler-web/Cargo.toml".to_string(),
+        wasm_bindgen_crate_pin(&root, "tauler-web/Cargo.toml"),
+    ));
+    pins.push((
+        "justfile".to_string(),
+        justfile_wasm_bindgen_version(&fs::read_to_string(root.join("justfile")).unwrap()),
+    ));
+
+    let off: Vec<_> = pins
+        .iter()
+        .filter(|(_, found)| *found != expected)
+        .map(|(file, found)| format!("{file}: found {found}, expected {expected}"))
+        .collect();
+    assert!(
+        off.is_empty(),
+        "these wasm-bindgen pins do not match the crate version in tauler-core/Cargo.toml \
+         ({expected}):\n  {}\nset them all to {expected}; Renovate normally bumps them in one PR",
+        off.join("\n  ")
+    );
+}

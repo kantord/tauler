@@ -10,12 +10,16 @@
   },
   "customManagers": [
     {
-      "description": "wasm-bindgen-cli is installed by `cargo install` in workflow files, which no built-in manager reads. Without this, Renovate bumps the crate pin and leaves the CLI behind.",
+      "description": "wasm-bindgen-cli is installed by `cargo install` in workflow files, and the justfile names the version to install; no built-in manager reads either. Without this, Renovate bumps the crate pin and leaves the CLI behind. `semver` versioning makes a bare `0.2.130` an exact version: under the crate datasource's default (cargo) it is a caret range that 0.2.131 already satisfies, so no update was offered (PRs #747, #1006).",
       "customType": "regex",
-      "managerFilePatterns": ["/^\\.github/workflows/.+\\.ya?ml$/"],
-      "matchStrings": ["cargo install wasm-bindgen-cli --version (?<currentValue>\\S+)"],
+      "managerFilePatterns": ["/^\\.github/workflows/.+\\.ya?ml$/", "/^justfile$/"],
+      "matchStrings": [
+        "cargo install wasm-bindgen-cli --version (?<currentValue>\\d\\S*)",
+        "WASM_BINDGEN_VERSION := \"(?<currentValue>[^\"]+)\""
+      ],
       "depNameTemplate": "wasm-bindgen-cli",
-      "datasourceTemplate": "crate"
+      "datasourceTemplate": "crate",
+      "versioningTemplate": "semver"
     },
     {
       "description": "The renovate-config job in ci.yml runs the validator from a pinned `renovate` release via npx, which no built-in manager reads. Without this the validator would silently stay on an old schema.",
@@ -77,7 +81,7 @@
       "rangeStrategy": "pin"
     },
     {
-      "description": "The wasm-bindgen CLI refuses to process a module built against a different version of the crate, so the crate pins (tauler-core, tauler-web) and the CLI installs in workflows are one version in several places. Pinned and grouped so they move together; a lone crate bump also breaks `cargo publish` of dependents until the next tauler-core release (#605).",
+      "description": "The wasm-bindgen CLI refuses to process a module built against a different version of the crate, so the crate pins (tauler-core, tauler-web), the CLI installs in workflows and the justfile's WASM_BINDGEN_VERSION are one version in several places. Pinned and grouped so they move together; a lone crate bump also breaks `cargo publish` of dependents until the next tauler-core release (#605).",
       "matchPackageNames": ["wasm-bindgen", "wasm-bindgen-cli"],
       "groupName": "wasm-bindgen (crate + CLI)",
       "rangeStrategy": "pin"
