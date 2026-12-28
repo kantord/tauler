@@ -45,6 +45,8 @@ pub struct RenderContext {
     pub fonts: Fonts,
     /// Pre-decoded images keyed by the `src` a node references them by.
     pub images: HashMap<Arc<str>, ImageSource>,
+    /// The failure last reported for each `src` that did not load.
+    pub image_failures: HashMap<Arc<str>, String>,
     /// What takumi keeps across renders: decoded images and SVG rasters, glyphs and
     /// masks, parsed stylesheets and classes, all in one pool of [`CACHE_MAX_BYTES`].
     /// Clones share one store, so the copy-on-write of a reload keeps what was
@@ -88,6 +90,7 @@ impl Default for RenderContext {
         Self {
             fonts: Fonts::default(),
             images: HashMap::new(),
+            image_failures: HashMap::new(),
             cache: CacheOptions::builder().max_bytes(CACHE_MAX_BYTES).build(),
             picture_cache: CacheOptions::builder()
                 .max_bytes(PICTURE_CACHE_MAX_BYTES)
@@ -611,15 +614,76 @@ fn preload_layout_images_impl(layout: &serde_json::Value, global: &mut RenderCon
         if global.images.contains_key(src.as_str()) {
             continue;
         }
-        if let Ok(bytes) = std::fs::read(&src) {
-            // Through the cache rather than `ImageSource::from_bytes`: an SVG decoded
-            // without one has nowhere to keep its rasters, so it re-rasterizes on
-            // every render.
-            if let Ok(image) = global.cache.decode_image(&bytes, ImageCacheMode::Auto) {
+        let bytes = match std::fs::read(&src) {
+            Ok(bytes) => bytes,
+            Err(error) => {
+                if is_new_image_failure(&mut global.image_failures, &src, error.to_string()) {
+                    if error.kind() == std::io::ErrorKind::NotFound {
+                        tracing::warn!(src, "image file not found");
+                    } else {
+                        tracing::warn!(src, %error, "could not read image file");
+                    }
+                }
+                continue;
+            }
+        };
+        // Through the cache rather than `ImageSource::from_bytes`: an SVG decoded
+        // without one has nowhere to keep its rasters, so it re-rasterizes on
+        // every render.
+        match global.cache.decode_image(&bytes, ImageCacheMode::Auto) {
+            Ok(image) => {
+                global.image_failures.remove(src.as_str());
                 global.images.insert(src.into(), image);
+            }
+            Err(error) => {
+                if is_new_image_failure(&mut global.image_failures, &src, error.to_string()) {
+                    if let Some(format) = undecodable_format(&bytes) {
+                        tracing::warn!(src, "tauler cannot decode {format} images");
+                    } else {
+                        tracing::warn!(src, %error, "could not decode image file");
+                    }
+                }
             }
         }
     }
+}
+
+/// Name a common format takumi has no decoder for, from its magic bytes. Only
+/// meaningful once a decode has failed.
+fn undecodable_format(bytes: &[u8]) -> Option<&'static str> {
+    const MAGIC: &[(&[u8], &str)] = &[
+        (b"BM", "BMP"),
+        (b"II*\0", "TIFF"),
+        (b"MM\0*", "TIFF"),
+        (b"\0\0\x01\0", "ICO"),
+        (b"\xFF\x0A", "JPEG XL"),
+        (b"\0\0\0\x0CJXL \r\n\x87\n", "JPEG XL"),
+    ];
+    if let Some((_, format)) = MAGIC.iter().find(|(magic, _)| bytes.starts_with(magic)) {
+        return Some(format);
+    }
+    // ISO-BMFF: a box size, `ftyp`, then the brand.
+    if bytes.get(4..8) != Some(b"ftyp".as_slice()) {
+        return None;
+    }
+    match bytes.get(8..12)? {
+        b"avif" | b"avis" => Some("AVIF"),
+        b"heic" | b"heix" => Some("HEIC"),
+        _ => None,
+    }
+}
+
+/// Remember `failure` for `src`; false if it is the one already reported.
+fn is_new_image_failure(
+    failures: &mut HashMap<Arc<str>, String>,
+    src: &str,
+    failure: String,
+) -> bool {
+    if failures.get(src) == Some(&failure) {
+        return false;
+    }
+    failures.insert(src.into(), failure);
+    true
 }
 
 /// Render `content` as a vector SVG document, `width` CSS pixels wide and as tall
@@ -1530,5 +1594,82 @@ mod tests {
             "speedup p50: {:.1}×",
             times_sys[N / 2] as f64 / times_min[N / 2].max(1) as f64
         );
+    }
+
+    // -----------------------------------------------------------------------
+    // Layout images
+    // -----------------------------------------------------------------------
+
+    /// Preload a layout holding one `<img src>` twice, as two ticks would, and
+    /// check that no image was stored for it.
+    fn preload_unloadable_image_twice(src: &str) {
+        let layout = serde_json::json!({
+            "type": "div",
+            "children": [{"type": "img", "src": src}]
+        });
+        let mut global = RenderContext::default();
+
+        super::preload_layout_images_impl(&layout, &mut global);
+        super::preload_layout_images_impl(&layout, &mut global);
+
+        assert!(!global.images.contains_key(src));
+    }
+
+    /// Exactly one warning names `src`, and it says `message`.
+    fn warned_once(lines: &[&str], src: &str, message: &str) -> Result<(), String> {
+        let warnings: Vec<_> = lines
+            .iter()
+            .filter(|line| line.contains("WARN") && line.contains(src))
+            .collect();
+        match warnings.as_slice() {
+            [line] if line.contains(message) => Ok(()),
+            _ => Err(format!(
+                "expected one warning naming {src} and saying {message:?}, got {warnings:?}"
+            )),
+        }
+    }
+
+    /// Preloading runs every tick, so a missing file is reported once, not per tick.
+    #[test]
+    #[tracing_test::traced_test]
+    fn a_missing_image_file_warns_once() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("missing.png");
+        let src = path.to_str().unwrap();
+
+        preload_unloadable_image_twice(src);
+
+        logs_assert(|lines: &[&str]| warned_once(lines, src, "image file not found"));
+    }
+
+    /// The file is there, so the warning has to say what is wrong with it: the
+    /// format by name when it is a known one, otherwise that decoding failed.
+    #[test]
+    #[tracing_test::traced_test]
+    fn an_undecodable_image_file_warns_once_with_the_reason() {
+        let cases: [(&str, &[u8], &str); 3] = [
+            (
+                "photo.avif",
+                b"\0\0\0\x20ftypavif\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0",
+                "tauler cannot decode AVIF images",
+            ),
+            (
+                "photo.bmp",
+                b"BM\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0",
+                "tauler cannot decode BMP images",
+            ),
+            ("photo.png", b"not an image", "could not decode image file"),
+        ];
+        let dir = tempfile::tempdir().unwrap();
+
+        for (name, bytes, message) in cases {
+            let path = dir.path().join(name);
+            std::fs::write(&path, bytes).unwrap();
+            let src = path.to_str().unwrap();
+
+            preload_unloadable_image_twice(src);
+
+            logs_assert(|lines: &[&str]| warned_once(lines, src, message));
+        }
     }
 }

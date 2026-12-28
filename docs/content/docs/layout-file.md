@@ -125,9 +125,9 @@ Layout nodes describe content and get rasterized. **They are HTML elements** —
 [Elements and styling](/docs/elements/) covers which tags exist, what each one's
 default styling is, and how `class` and `style` apply.
 
-**An `<img>` file must be a PNG, JPEG, WebP, GIF or SVG.** Any other format decodes to
-nothing. A file that cannot be decoded is indistinguishable from one that is not there.
-So the symptom is an `<img>` that draws nothing, with nothing in the log.
+**An `<img>` file must be a PNG, JPEG, WebP, GIF or SVG.** A file in any
+other format, or one that is not there, draws nothing. Tauler logs a warning that says
+which of the two happened.
 
 Shell nodes describe structure and never reach the rasterizer. Apart from the long-hand
 `<surface>` spelling below, they are the only lowercase tags a desktop layout uses that
