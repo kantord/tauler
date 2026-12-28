@@ -18,9 +18,11 @@ use x11rb::{connection::Connection, protocol::xproto::*, rust_connection::RustCo
 
 mod app;
 mod presenter;
+mod termination;
 #[cfg(not(target_os = "macos"))]
 use app::{App, X11Init};
 use app::{InterestingPaths, TickReceivers};
+use termination::Termination;
 
 const FREEZE_WATCHDOG_POLL_SECS: u64 = 10;
 const FREEZE_STALE_THRESHOLD_SECS: u64 = 10;
@@ -384,6 +386,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     init_global_ctx(font_config);
 
+    let termination = Termination::install(Arc::clone(&stop), notifier.clone())?;
+
     // AppKit owns the main thread, so `App` moves to a worker thread.
     #[cfg(target_os = "macos")]
     presenter::macos::run(presenter::macos::MacBoot {
@@ -458,7 +462,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         );
     }
 
-    // run() returned because stop was set (binary reload). App::drop has taken
+    // run() returned because stop was set (binary reload or a signal). App::drop has taken
     // the surfaces and the presenter down; the subprocesses are separate and
     // have to go before `exec`, which keeps the PID and runs no destructors.
     // Anything still tracked would survive into the new image as a child it
@@ -468,6 +472,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     // down there instead — `data_loop` is not ours to touch by this point.
     #[cfg(not(target_os = "macos"))]
     data_loop.shutdown();
+
+    termination.end_if_signalled();
 
     use std::os::unix::process::CommandExt;
     let mut cmd = std::process::Command::new(&exe_path);
