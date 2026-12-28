@@ -1,61 +1,79 @@
 ---
-title: tauler
-description: Declare panels, wallpapers and Units for a Linux desktop in one layout file.
+title: Build your panels from one file
+description: Declare panels, wallpapers and Units for your desktop in one layout file.
 ---
 
-Tauler draws status bars and panels on Linux from one file,
-`~/.config/tauler/layout.op.mdx`. Its render function returns a `<root>` element
-holding `<panel>` and `<wallpaper>` nodes; Tauler evaluates it on every data tick and
-renders each panel into an X11 window or a Wayland layer surface.
+You want panels on your desktop that show data you choose. You write one file,
+`~/.config/tauler/layout.op.mdx`, and Tauler draws the panels and wallpapers it returns.
+Here is a whole layout, a clock along the top of the screen:
 
-## The rendering model
+```jsx
+export default function render() {
+  const time = useStringStream("/bin/sh", `
+    while true; do date +"%H:%M:%S"; sleep 1; done
+  `);
+  return (
+    <root>
+      <panel id="clock" anchor="top" width={ctx.screen_width} height={32}>
+        <div class="px-3 text-foreground">{time}</div>
+      </panel>
+    </root>
+  );
+}
+```
 
-Tauler borrows JSX syntax, but the execution model is deliberately simpler than
-React's. Rather than tracking state and re-rendering the subtrees that changed,
-Tauler calls your render function on every tick:
+The file's default export is the **render function**. It returns a `<root>` element that
+holds `<panel>` and `<wallpaper>` nodes. Tauler runs on Linux, under X11 or Wayland, and
+experimentally on [macOS](/docs/macos/). Each panel becomes a window of its own; [Backends](/docs/backends/) says what
+kind of window on each.
+
+## See how a layout runs
+
+Tauler uses JSX syntax, but it runs your layout in a simpler way than React. React tracks
+state and renders again only the parts of the tree that changed. Tauler runs your whole
+render function again whenever a stream value or a store changes:
 
 ```
 (stream values, store values) → UI tree
 ```
 
-There is no `useState`, no effects, no virtual DOM diffing and no
-lifecycle. The only state Tauler tracks is what [stores](/docs/data/shared-stores/) hold. The whole render function runs top to bottom on each tick and
-produces a fresh layout tree — closer to a spreadsheet than to React.
+There is no `useState`, no effects, no virtual DOM diffing and no lifecycle. The only
+state Tauler keeps is what [stores](/docs/data/shared-stores/) hold. Each run goes through
+the render function from top to bottom and builds a new tree. That is closer to a
+spreadsheet than to React.
 
-### Streams replace useState and useEffect
+### Read data with a stream, not useState and useEffect
 
-Where React subscribes to external data with `useEffect` and `useState`, Tauler
-declares the data source inline and hands you the latest value synchronously:
+In React you subscribe to outside data with `useEffect` and `useState`. In Tauler you name
+the data source inline, and you get its latest value at once:
 
 ```jsx
 const time = useStringStream("/usr/bin/bash", "while true; do date; sleep 1; done");
 ```
 
-The runtime owns the subprocess lifecycle, so there is no subscription or
-cleanup code to write.
+Tauler starts and stops the program, so you write no subscription or cleanup code.
 
-### Joining streams is just closures
+### Read a stream once and use it anywhere below
 
-Read a stream at the top of the render function and its value is in scope
-everywhere below.
-Sharing data between unrelated parts of the tree needs no context provider and
-no prop drilling:
+Read a stream at the top of the render function, and its value is in scope everywhere
+below. Unrelated parts of the tree share it with no context provider and no prop drilling:
 
 ```jsx
-const notifications = useJSONStream("...tauler-notify")?.notifications ?? [];
+const notifications = useJSONStream("~/.cargo/bin/tauler-notify")?.notifications ?? [];
 
-const [i3, dispatch] = useService("...tauler-i3");
+const [i3, dispatch] = useService("~/.cargo/bin/tauler-i3");
 
 // notifications and i3 are both in scope here
-const urgent = notifications.some(n => i3?.workspaces.find(...));
-return <WorkspaceList urgent={urgent} />;
+const urgent =
+  notifications.some((n) => n.urgency === 2) ||
+  (i3?.workspaces ?? []).some((ws) => ws.urgent);
 ```
 
-### History comes from a pipe
+### Keep history with a pipe
 
-Tauler keeps one value per stream, the latest line, so reading a stream cannot
-look backwards. History is added by piping the source through
-`tauler-accumulate`, which hands you a window instead of a value:
+Tauler keeps one value per stream: the latest line. So a stream cannot look back. To get
+history, pipe the source through `tauler-accumulate`, which gives you a window of values
+instead of one value:
 
 ```jsx
 const load = useJSONStream("/bin/sh", `
@@ -63,32 +81,31 @@ const load = useJSONStream("/bin/sh", `
 `) ?? [];
 ```
 
-`load` holds up to the last 60 samples, oldest first. The shell loop stays naive and
-the render function stays stateless: `tauler-accumulate` keeps the history — see
+`load` holds up to the last 60 samples, oldest first. The shell loop prints one sample at a
+time, and the render function keeps no state: `tauler-accumulate` keeps the history. See
 [Read a value from an external program](/docs/data/streams/#keep-the-last-values).
 
-### Where this model stops
+### Keep memory across runs outside the render function
 
-A pure function cannot express state that persists *across* ticks — "this
-workspace has had a notification since you last looked at it", for example.
-A window of recent values will not do it either, because the interesting part is
-what you have already seen. That kind of memory lives outside the render
-function: in a [store](/docs/data/shared-stores/) the layout declares, or in a
-[service](/docs/data/services/), a program that holds the state.
+**A render function cannot keep state from one run to the next.** An example is "this
+workspace has had a notification since you last looked at it". A window of recent values
+does not help either, because what matters is what you have already seen. Keep that
+memory outside the render function. Use a [store](/docs/data/shared-stores/) that the
+layout declares, or a [service](/docs/data/services/): a program that holds the state.
 [Handling dynamic data](/docs/data/) says how to choose.
 
-## Screen layout
+## Keep windows clear of your panels
 
-Panels are placed on a screen. On Wayland an anchored panel reserves its own space.
-On X11 the space a panel occupies has to be reserved from the window manager
-explicitly — `anchor` alone does not do it. The
-[layout page](./layout/) covers `<I3Layout>`, which derives the reservation from the
-panels themselves.
+A panel is placed on a screen. Whether an anchored panel also keeps tiled windows out of
+its space depends on the backend; [Backends](/docs/backends/) has the table. On X11,
+`anchor` alone reserves no space. [Screen layout](/docs/layout/) covers `<I3Layout>`,
+which derives the reservation from the panels themselves.
 
-## Components
+## Find a component
 
-Tauler ships a set of built-in UI components. The [components page](./components/)
-explains the three kinds — Data, Display and Control — and what tells them apart. The
-[component reference](./component-reference/) lists every shipped Display and Control component except `<D3Figure>`, which the components page covers; each entry is
-generated from the component's own doc comments, and each screenshot is produced by really
-rendering the example.
+Tauler ships built-in UI components.
+
+- [Components](/docs/components/): the three kinds, Data, Display and Control, what tells
+  them apart, and `<D3Figure>`.
+- [Component reference](/docs/component-reference/): every Display and Control component
+  you import from `@ui/`, each with a rendered example.

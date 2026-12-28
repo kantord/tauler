@@ -41,14 +41,11 @@ starts the new ones, keeps the ones named again, and stops the rest.
 Swap `useStringStream` for `useJSONStream`. It parses each line, so the program can print an object:
 
 ```jsx
-const disk = useJSONStream("/bin/sh", `
-  while true; do
-    df -P / | awk 'NR == 2 { printf "{\\"used\\": \\"%s\\"}\\n", $5 }'
-    sleep 30
-  done
+const now = useJSONStream("/bin/sh", `
+  while true; do date +'{"day": "%a", "time": "%H:%M:%S"}'; sleep 1; done
 `);
 
-<div class="text-foreground">{disk?.used ?? "…"}</div>
+<div class="px-3 text-foreground">{now?.day} {now?.time ?? "…"}</div>
 ```
 
 ### Run a program of your own
@@ -80,7 +77,8 @@ function Greeting() {
 ### Keep the last values
 
 Pipe the script's output through `tauler-accumulate`. The stream becomes an array of the
-last lines, oldest first:
+last lines, oldest first. A clock's past values are of no use, so this reads the load
+average instead:
 
 ```jsx
 const load = useJSONStream("/bin/sh", `
@@ -126,30 +124,27 @@ function RecentLogs() {
 ## Rules
 
 **Call a `use` function on every run, never inside a branch that sometimes does not
-run.** A run that does not name a program stops it. A later run that names it again starts a
-new program, and the value stays as it was until that program prints. For a program that holds state, such as
-[`tauler-notify`](/docs/data/tauler-notify/), that loses the state.
+run.** A run that does not name a program stops it. A later run that names it again
+starts a new program, and the value stays as it was until that program prints. A program
+that holds state, such as [`tauler-notify`](/docs/data/tauler-notify/), loses that state.
 
 **Keep `bin` and `script` the same from run to run.** Together they identify the
 program, so two components that name the same pair read one running program. A script
 built from a changing value is a new program on every change. Tauler stops the old one.
-A script it has not run before starts with no value; one it ran earlier shows its last
-value until it prints again.
 
 **Call the `use` functions inside the render function or a component.** A call at the
 top level of a file runs once, when the file loads, before any program runs. Tauler never
 starts that program, so the value stays empty.
 
-**Guard against the first run.** No line has arrived yet. `useJSONStream` returns `null`,
-which `?? []` and `?.` cover. `useStringStream` returns `""`, which `?? []` does not
-(see Behaviour below).
+**Guard against the first run.** No line has arrived yet. Write `useJSONStream(...) ?? []`,
+or read its fields with `?.`. Write `useStringStream(...) || "…"`: its first value is `""`,
+which `??` lets through.
 
 **Print one value per line, and flush it.** Tauler reads lines. A program that buffers
 its output shows nothing until the buffer fills or the program exits.
 
-**Do not expect a `use` function to remember.** They are not React's hooks: there is no
-state slot, no effect and no dependency array behind them. To keep a value between runs,
-use a [store](/docs/data/shared-stores/).
+**Keep a value between runs in a store or a program.** A `use` function remembers
+nothing. See [the one rule](/docs/data/#follow-the-one-rule).
 
 ## Reference
 
@@ -195,15 +190,17 @@ $ printf '0.41\n0.52\noops\n' | tauler-accumulate -n 2
 - **When it updates.** The layout runs again when the latest line differs from the one
   before. A line equal to the last one changes nothing. When several lines arrive
   together, the layout sees the last.
+- **When the script changes.** A script Tauler has not run before starts with no value.
+  One it ran earlier shows its last value until it prints again.
 - **On errors.** A line that is not JSON makes `useJSONStream` return `null` until the
-  next line that is. When the program exits, Tauler starts it again within about half a
-  second. A program that keeps exiting within a second of starting waits longer each
-  time, up to a few seconds. The value stays as it was until the new program prints. A restarted pipe
-  through `tauler-accumulate` begins with an empty window.
+  next line that is. When the program exits, Tauler starts it again. The
+  [programs page](/docs/data/programs/#behaviour) gives the timing. The value stays as it was until
+  the new program prints. A restarted pipe through `tauler-accumulate` begins with an
+  empty window.
 - **On a reload.** Saving a layout file that loads stops every program, clears every
-  value and starts again from the first run. A saved file that fails to load, or throws on its
-  first run, changes nothing: the old layout keeps running. An error that shows only once a
-  line arrives does not bring the old layout back.
+  value and starts again from the first run. A save that fails to load, or throws on its
+  first run, keeps the old layout running. See
+  [A bad edit keeps what you have](/docs/running/#a-bad-edit-keeps-what-you-have).
 
 ## Related
 
