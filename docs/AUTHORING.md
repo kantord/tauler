@@ -21,6 +21,13 @@ enforces the parts of this file marked **checked**.
 - A `<panel>` in an example has an `id`, a `width` and a `height`. A layout without them
   does not load.
 - Link only to pages of this site and to public URLs.
+- Open with the reader's need, in the second person: "You want a clock on your panel."
+  Then what they get. At most about 80 words before the first example, and no fact that
+  the page does not state again below.
+- Show the whole example before its parts. Define each term where it is first used, not
+  in a glossary further down.
+- Say each fact on one page only, the page it belongs to. Other pages link to it instead
+  of restating it, so that a correction lands in one place.
 
 ## The article template
 
@@ -35,7 +42,8 @@ description: <one sentence, no colon>
 template: article
 ---
 
-<1-2 sentences: what the reader gets, then the concept's formal name in bold, once.>
+<The opening: the reader's need in the second person, what they get, then the concept's
+ formal name in bold, once. About 80 words at most.>
 
 <the smallest example that runs as written, about 10 lines of layout>
 
@@ -44,7 +52,7 @@ template: article
 
 ## Common tasks
 ### <imperative heading>
-<one sentence, then one example. Repeat per task.>
+<one sentence, then one example that changes the core example. Repeat per task.>
 
 ## Rules
 **<The constraint, as a full sentence.>** <Why it exists, or what happens otherwise.>
@@ -65,6 +73,43 @@ template: article
 The five `##` headings are fixed, in that order, with no others. A part may be one line
 but is never missing. **Checked:** the five headings, an example and a bold term before
 the first heading, at least one task, and `### Behaviour` under Reference.
+
+### Three tiers
+
+The template is three tiers. A reader stops at the tier that answers their question.
+
+| Tier | Parts | Holds |
+|---|---|---|
+| Core | opening, example, How it works | the one idea and the smallest example that shows it |
+| Extensions | Common tasks, Rules | what to change for a variation, and what to do or avoid |
+| Reference | Reference, Behaviour | facts to look up |
+
+- **Each task changes the core example.** Start from the page's first example and change
+  as little as the task needs, so the reader reads only what is new. Switch to a new
+  scenario only when the core example cannot show the task, and say why in the task's
+  sentence.
+- **Rules holds only instructions.** Each rule is something to do or avoid, with its
+  reason. A fact with no instruction in it ("a drag is sent at most every 40 ms") goes
+  under Behaviour. A rule that rests on a fact links to the Behaviour bullet instead of
+  restating it.
+- **A per-backend difference goes after the main fact, never before it.** State what
+  holds everywhere first. Put the exceptions in the next sentence, or in a table when
+  there are more than two.
+
+## Sentences
+
+Run these by reading the page, before you ask for review. None is checked by a script.
+
+- **The outline test.** Read only the headings, and the bold or first sentence of each
+  paragraph. Together they must tell the page's story. If they do not, the main point is
+  buried: move it to the front.
+- **The main verb comes within about ten words.** Do not put a clause between the subject
+  and its verb. Move an interruption to its own sentence.
+- **No sentence is over about 30 words.** Split it where it says two things.
+- **Warnings are the shortest sentences.** A constraint the reader must not miss gets a
+  short sentence of its own, not a trailing clause.
+- **A fix restructures the paragraph.** When you correct a fact, rewrite the paragraph so
+  the main point still comes first. Do not add the correction as a trailing clause.
 
 ## The shipped-service template
 

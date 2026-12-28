@@ -1,12 +1,13 @@
 ---
-title: Streams Tauler provides
+title: Read the connected screens
 description: Read the connected screens without running a program.
 template: article
 ---
 
-Some values come from Tauler itself, so there is no program to name. A stream that Tauler
-answers itself is a **built-in stream**. There is one, `tauler:outputs`, the connected
-screens.
+You want a panel on every screen, and the list of screens changes when you plug one in
+or remove one. Tauler gives you that list itself, so there is no program to write. A
+stream that Tauler answers itself is a **built-in stream**. There is one,
+`tauler:outputs`, the connected screens.
 
 ```jsx
 export default function render() {
@@ -26,23 +27,20 @@ export default function render() {
 
 ## How it works
 
-`tauler:outputs` is answered by Tauler. It is never a file to read or a program to run,
-so no file on disk can take its place. Any other stream name is run as a program, even
-one that starts with `tauler:`, so check the spelling. A built-in stream is read with
-`useJSONStream` like any other stream and follows the same rules: one value, the latest,
-and a new run of the layout when it changes. `tauler:outputs` reads the screens from the
-X server through RandR and gives a new value whenever a screen is connected, removed or
-resized.
+Tauler reads the screens from the X server through RandR. It gives a new value whenever
+a screen is connected, removed or resized. You read the value with `useJSONStream`, like
+any other stream. It follows the same rules: one value, the latest, and a new run of the
+layout when it changes. `tauler:outputs` is never a file to read or a program to run, so
+no file on disk can take its place.
 
 ## Common tasks
 
-### Draw one panel on each screen
+### Leave out one screen
 
-Map over the array, and give each panel an `id` and an `output` from the screen's name,
-as the example above does.
+Filter the array before you map over it. The example draws no panel on `HDMI-1`:
 
 ```jsx
-{outputs.map((o) => (
+{outputs.filter((o) => o.name !== "HDMI-1").map((o) => (
   <panel id={`bar-${o.name}`} output={o.name} anchor="top"
          width={o.screen_width} height={32}>…</panel>
 ))}
@@ -58,8 +56,9 @@ Use `ctx`, which needs no stream:
 
 ### Show a picture of the wallpaper behind a panel
 
-`tauler:root-bg` is the only other name with this prefix that a layout writes. It is an image, not a stream. It shows only when a `<wallpaper>` is drawn on the same screen. See
-[Seeing through a panel](/docs/layout-file/#seeing-through-a-panel):
+Set an `<img>`'s `src` to `tauler:root-bg`. It shows only when your layout draws a
+`<wallpaper>` on the same screen. It is an image, not a stream. See
+[Seeing through a panel](/docs/layout-file/#seeing-through-a-panel).
 
 ```jsx
 <img src="tauler:root-bg" style={{ position: "absolute", top: 0, left: 0,
@@ -68,14 +67,22 @@ Use `ctx`, which needs no stream:
 
 ## Rules
 
-**`tauler:outputs` needs an X server.** It asks the X server through RandR. On macOS there is none, so
-the stream never has a value and the example above draws nothing. On Wayland it has a
-value only when Xwayland is running, and then the names are the ones Xwayland reports,
-which need not be the names the compositor uses for `output`.
-
 **Fall back to an empty array.** The value is `null` until the first one arrives.
 
-**Pass no script.** A built-in stream takes one argument, its name. With a script as well, the read never matches and stays `null`.
+**Run on X11, or on Wayland with Xwayland.** `tauler:outputs` asks the X server through
+RandR. On a display server with no X server, it never has a value.
+
+| Backend | Value |
+|---|---|
+| X11 | Every connected screen that is switched on |
+| Wayland | A value only when Xwayland is running. The names are the ones Xwayland reports. They need not be the names the compositor uses for `output`. |
+| macOS | None. There is no X server, so the example above draws nothing. |
+
+**Spell the name exactly.** Any other stream name is run as a program, even one that
+starts with `tauler:`.
+
+**Pass no script.** A built-in stream takes one argument, its name. With a script as
+well, the stream never gets a value and stays `null`.
 
 **Give each panel its own `id`, and a `width` and a `height`.** A panel that lacks one
 of them is an error for the whole layout. `anchor` supplies no size.
@@ -96,6 +103,8 @@ fixed order. A screen that is connected but switched off is left out:
 | `dpr` | device pixels per logical pixel |
 
 ### Names that start with `tauler:`
+
+A layout writes two names with this prefix:
 
 | Name | Kind | What it gives you |
 |---|---|---|

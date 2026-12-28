@@ -72,10 +72,12 @@ test('the contents tile links every page', async ({ page }) => {
   await page.goto('/docs/layout-file/')
   const contents = await contentsNav(page)
   await expect(
-    contents.getByRole('link', { name: 'Elements and styling' }),
+    contents.getByRole('link', {
+      name: 'Build a layout from HTML elements and style it',
+    }),
   ).toBeVisible()
   await expect(
-    contents.getByRole('link', { name: 'The layout file' }),
+    contents.getByRole('link', { name: 'Write your layout file' }),
   ).toHaveAttribute('aria-current', 'page')
 })
 
@@ -132,7 +134,9 @@ test('search finds a page', async ({ page }) => {
     await expect(dialog).toBeVisible({ timeout: 1000 })
   }).toPass()
   await dialog.locator('input').fill('subprocess')
-  await expect(dialog.getByText('Handling dynamic data').first()).toBeVisible()
+  await expect(
+    dialog.getByText('Choose where a changing value lives').first(),
+  ).toBeVisible()
 })
 
 test('an old root-level docs URL redirects to /docs/', async ({ page }) => {
@@ -1187,7 +1191,7 @@ test('a ratio in prose stays literal text, not a directive', async ({
   await page.goto('/docs/themes/')
   const article = page.locator('article')
   await expect(
-    article.locator('p', { hasText: 'aim for at least' }),
+    article.locator('p', { hasText: 'contrast of at least' }),
   ).toContainText('3:1')
   await expect(article.locator('p div')).toHaveCount(0)
   expect(nestingErrors).toEqual([])

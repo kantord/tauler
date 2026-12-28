@@ -4,11 +4,10 @@ description: Make a click do something outside Tauler by sending a line of JSON 
 template: article
 ---
 
-You want a link to these docs on your panel. Drawing it takes one line: a `div` containing
-"docs". A click on it does nothing yet, because your render function only describes
-what the panel looks like and cannot open a URL itself. So the click hands the job to a program you
-write, sending it one line of JSON that names the URL. That line is called an **event**,
-and sending it is called a **dispatch**.
+You want a link to these docs on your panel. A layout only describes what the panel
+looks like, so it cannot open a URL itself. Instead, the click sends one line of JSON
+that names the URL to a program you write. That line is an **event**, and sending it is
+a **dispatch**.
 
 The layout:
 
@@ -38,7 +37,6 @@ done
 
 ## How it works
 
-The render function only describes the panel, so the program does the work of opening the URL.
 `useDispatch` starts the program and returns an object for building events for it.
 `browser.open({ url })` sends nothing. It returns an event addressed to that program,
 and a handler such as `on_click` takes a list of them. When the click happens, Tauler
@@ -50,24 +48,19 @@ it prints a new line and the layout reads it: that pairing is a
 
 ## Common tasks
 
-### Write your own program
+### Skip the startup event
 
-The program in the example is a template. Three things hold for any program a layout
-dispatches to:
+The startup event, `{"type":"init",…}`, arrives before any click. Select only the types
+the program handles, as the `open-url` program does:
 
-- **Save it as an executable file.** `useDispatch` takes a path, not a script, so
-  `useDispatch("/bin/sh")` would start a shell that reads the events as its input.
-- **Skip the event types it does not know.** The startup event, `{"type":"init",…}`,
-  arrives first, and the `select` in the example skips it. See
-  [Write a program a layout can control](/docs/data/programs/).
-- **Keep calling `useDispatch` on every run.** A run that does not call it stops the
-  program, as for a [stream](/docs/data/streams/#rules).
+```sh
+url=$(printf '%s' "$event" | jq -r 'select(.type == "open") | .url // empty')
+```
 
 ### Send an event with no data
 
-Call the property with no argument, and the event is only its `type`. The program
-decides what a type means, and the `open-url` program above knows only `open`, so this
-one goes to a program that handles `pause`:
+Call the property with no argument, and the event is only its `type`. `open-url` needs a
+URL, so this one goes to a player program:
 
 ```jsx
 const player = useDispatch("~/.config/tauler/bin/player");
@@ -88,10 +81,8 @@ const sounds = useDispatch("~/.config/tauler/bin/sounds");
 
 ### Send a value that follows the pointer
 
-A function handler builds the event from the pointer, on the press and, on X11, again as the
-  pointer moves until you release. Opening a URL has no use for a drag, so this one dispatches to a
-program that sets a light level. See
-[Build a control that drags](/docs/interaction/drags/):
+A function handler builds the event from the pointer as you drag. A URL has no position,
+so this one sets a light level. See [Build a control that drags](/docs/interaction/drags/):
 
 ```jsx
 const lights = useDispatch("~/.config/tauler/bin/lights");
@@ -109,20 +100,24 @@ const browser = useDispatch(import.meta.dirname + "/bin/open-url");
 
 ## Rules
 
-**A dispatch gets no reply.** Nothing tells the layout that an event arrived or what it
+**Save the program as an executable file.** `useDispatch` takes a path, not a script.
+`useDispatch("/bin/sh")` would start a shell that reads the events as its input.
+
+**Skip the event types the program does not know.** The startup event arrives first. See
+[Write a program a layout can control](/docs/data/programs/).
+
+**Call `useDispatch` on every run.** A run that does not call it stops the program, as
+for a [stream](/docs/data/streams/#rules).
+
+**Do not wait for a reply.** Nothing tells the layout that an event arrived or what it
 did. Show the result by reading the program's next line.
 
-**A click is always sent.** Every event a click produces is written to its program, in
-the order the clicks happened for that program.
+**Print a line after each drag event.** A slow program gets fewer, newer positions. It
+never falls behind. A program that prints gets the next position sooner (see
+[Behaviour](#behaviour)).
 
-**A drag is throttled per program.** Tauler sends one drag event at a time and holds only
-the newest position behind it. It sends the held position when the program prints a line,
-or once 40 milliseconds have passed without one, so a program that prints nothing gets at
-most about 25 events a second. When the pointer stops and the program stays silent, the
-last position can take up to about half a second to arrive. The positions in between are dropped, not queued.
-
-**An event for a program no run has named is dropped.** Tauler logs it and still sends
-the other events of the same handler.
+**Send events only to a program a run has named.** An event for a program no run has
+named is dropped. Tauler logs it and still sends the other events of the same handler.
 
 ## Reference
 
@@ -136,8 +131,7 @@ the other events of the same handler.
 Returns an object on which every property is a function. `dispatch.name(data?)` returns
 an event addressed to `bin`: its `type` is the property name, and the keys of `data` sit
 beside it. A `type` key in `data` replaces the property name. The return value goes in
-a handler's list. It is plain data, and calling the
-function sends nothing.
+a handler's list. It is plain data, and calling the function sends nothing.
 
 `useEvents` is the earlier name of `useDispatch`. It still works and is the same function.
 
@@ -147,10 +141,18 @@ function sends nothing.
   first run, and events can be sent as soon as the program has started.
 - **When it updates.** It does not. Sending an event does not run the layout again. A
   line the program prints does, as for a stream.
-- **On errors.** When the program exits, Tauler starts it again within about half a
-  second and sends it a new startup event. If it keeps exiting soon after it starts, the
-  wait between restarts grows, up to a few seconds. An event written while it was down is
-  lost.
+- **On a click.** Every event a click produces is written to its program. Events reach
+  each program in the order the clicks happened.
+- **During a drag.** Tauler throttles drag events per program. It sends one at a time
+  and holds only the newest position behind it. It sends the held position when the
+  program prints a line, or once 40 milliseconds have passed without one. A program that
+  prints nothing gets at most about 25 events a second. When the pointer stops and the
+  program stays silent, the last position can take up to about half a second to arrive.
+  The positions in between are dropped, not queued. Movement is reported on X11 only; see
+  [Build a control that drags](/docs/interaction/drags/#rules).
+- **On errors.** When the program exits, Tauler starts it again with a new startup event,
+  as [Write a program a layout can control](/docs/data/programs/#behaviour) describes.
+  An event written while it was down is lost.
 - **On a reload.** Saving the layout file stops the program and starts it again.
 
 ## Related

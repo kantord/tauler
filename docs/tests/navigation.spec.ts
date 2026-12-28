@@ -11,7 +11,9 @@ test('home → docs via the header link', async ({ page }) => {
     .click()
 
   await expect(page).toHaveURL(/\/docs\/$/)
-  await expect(page.locator('h1')).toContainText('tauler')
+  await expect(page.locator('h1')).toContainText(
+    'Build your panels from one file',
+  )
   expect(errors).toEqual([])
 })
 
