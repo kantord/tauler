@@ -18,8 +18,9 @@ A surface that owns a desktop window of its own.
 _Avoid_: bar, dock, widget, bar window
 
 **Wallpaper**:
-A surface painted into the desktop background of one Screen. It has no window, takes no
-clicks, and always covers its Screen exactly.
+A surface painted into the desktop background of one Screen. It covers its whole Screen.
+On Linux it takes no clicks; on macOS it is a window pinned below all others, and takes
+clicks.
 _Avoid_: background, backdrop, root image, desktop
 
 **Dom**:

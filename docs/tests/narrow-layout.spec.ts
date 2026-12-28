@@ -11,15 +11,17 @@ const PAGE = '/docs/layout-file/'
 // A page whose headings are far apart, so that only one is near the top of the
 // screen at a time.
 const THEMES = '/docs/themes/'
-const LATER = { id: 'writing-a-theme-file', text: 'Writing a theme file' }
+const LATER = { id: 'write-a-theme-file', text: 'Write a theme file' }
 
 /** The heading bar's button, whatever it is called: once stuck it is named
  * after the heading being read, not "On this page". */
 const headingBar = (page: Page) =>
   page.getByRole('article').locator('button[aria-expanded]').first()
 
-/** The links in the heading bar's open list. */
-const headingRows = (page: Page) => page.locator('article li a[href^="#"]')
+/** The links in the heading bar's open list. Scoped to the list itself: a page's own
+ * prose can hold an in-page link inside a list item too. */
+const headingRows = (page: Page) =>
+  page.locator('article button[aria-expanded] + div li a[href^="#"]')
 
 const scrollY = (page: Page) => page.evaluate(() => window.scrollY)
 
@@ -111,7 +113,7 @@ test.describe('390px', () => {
     await expect(docs).toBeVisible()
     await expect(docs.getByText('Guide', { exact: true })).toBeVisible()
     await expect(
-      docs.getByRole('link', { name: 'The layout file' }),
+      docs.getByRole('link', { name: 'Write your layout file' }),
     ).toBeVisible()
 
     // The header stays visible behind the scrim and is not covered by the
@@ -157,7 +159,9 @@ test.describe('390px', () => {
     for (const option of (await options.all()).slice(0, 6))
       expect((await option.boundingBox())!.height).toBeLessThanOrEqual(130)
     await expect(
-      options.filter({ hasText: 'Guide / Themes' }).first(),
+      options
+        .filter({ hasText: 'Guide / Colour your layout with a theme' })
+        .first(),
     ).toBeAttached()
     // The query is marked where it matched. A page's own row has no mark when
     // only its sections matched.
@@ -391,7 +395,7 @@ test.describe('390px', () => {
     const menu = page.getByRole('button', { name: 'Open menu' })
     const drawer = page.getByRole('dialog')
     await menu.click()
-    await drawer.getByRole('link', { name: 'The layout file' }).click()
+    await drawer.getByRole('link', { name: 'Write your layout file' }).click()
     await expect(page).toHaveURL(/\/docs\/layout-file\/$/)
     await expect(drawer).toBeHidden()
     await menu.click()
@@ -672,7 +676,7 @@ test.describe('768px', () => {
     const docked = page.getByRole('complementary', { name: 'On this page' })
     const marked = page.locator('a[aria-current="location"]:visible')
     await expect(marked).toHaveCount(1)
-    await expect(marked).toHaveText('Choosing a theme')
+    await expect(marked).toHaveText('Choose a built-in theme')
 
     // Until the later heading is just under the header.
     await wheelDown(page, 40, async () => (await topOf(page, LATER.id)) <= 110)
