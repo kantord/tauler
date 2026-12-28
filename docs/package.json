@@ -24,7 +24,7 @@
     "checks": "pnpm run format:check && pnpm run lint && pnpm run check && pnpm run check:colors && pnpm run check:spacing && pnpm run check:ui-log && pnpm run check:pages && pnpm run build && pnpm run validate:html && DOCS_PREBUILT=1 playwright test tests/console.spec.ts --project=desktop"
   },
   "dependencies": {
-    "@base-ui/react": "1.9.0",
+    "@base-ui/react": "1.10.0",
     "@fontsource-variable/archivo": "5.3.1",
     "@fontsource-variable/dm-sans": "5.3.1",
     "@fontsource/ibm-plex-mono": "5.3.2",
