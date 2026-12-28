@@ -189,9 +189,9 @@ Everything a wallpaper does is ordinary layout. Scaling or cropping a photo is `
 plus `object-fit`; a solid colour or gradient is a `<div>` with a background. There
 is no wallpaper-specific fitting, tiling or colour handling.
 
-**An `<img>` file must be a PNG, JPEG, WebP, GIF or SVG.** Any other format decodes to
-nothing — and a file that cannot be decoded is indistinguishable from one that is not
-there, so the symptom is an `<img>` that draws nothing, with nothing in the log.
+**An `<img>` file must be a PNG, JPEG, WebP, GIF or SVG.** A file in any other
+format, or one that is not there, draws nothing, and Tauler logs a warning that says which
+of the two happened.
 
 Wallpapers work on X11, macOS and Wayland. On Wayland the wallpaper is a surface on the
 compositor's background layer, so the compositor must implement `wlr-layer-shell` (Sway,

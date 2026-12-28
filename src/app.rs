@@ -1258,8 +1258,8 @@ impl App {
         // An `<img src="…">` naming a file has to be read off disk and put in
         // the render context's image store before the frame is built; takumi
         // resolves `src` against that store and has no filesystem of its own.
-        // Without this an `<img>` renders as nothing at all — silently, since
-        // a missing file and an undecodable one are both just an absent key.
+        // Without this an `<img>` renders as nothing at all. A missing file and
+        // an undecodable one still do, and the loader logs which it was.
         //
         // Per tick, but not per read: the loader skips any src already in the
         // store, so this is one read per distinct path for the process's life.
