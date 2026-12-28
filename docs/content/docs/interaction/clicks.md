@@ -168,7 +168,7 @@ The function receives the pointer, **relative to the element**, in CSS pixels:
 - **When it updates.** A click causes a run of the layout only through what it changes: a
   store change causes one, and an event causes one when its program prints a line that
   differs from its last one.
-- **On errors.** A handler that throws is logged once. It sends no event, and every store
+- **On errors.** A handler that throws is logged on every click. It sends no event, and every store
   is left as it was.
 - **On a reload.** Handlers are built again on every run, so a saved layout file's
   handlers apply from its first run.
