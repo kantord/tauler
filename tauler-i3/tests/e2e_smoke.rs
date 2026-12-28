@@ -23,6 +23,7 @@ use serde_json::{Value, json};
 /// i3-ipc message types this fake server understands, per i3's wire
 /// protocol (matches `swayipc_types::CommandType`'s discriminants).
 const RUN_COMMAND: u32 = 0;
+const GET_WORKSPACES: u32 = 1;
 const SUBSCRIBE: u32 = 2;
 const GET_TREE: u32 = 4;
 
@@ -120,6 +121,21 @@ fn sample_tree_json() -> Value {
     node_json(1, "root", "root", &[2], vec![output])
 }
 
+/// GET_WORKSPACES reply: the workspace from [`sample_tree_json`], focused.
+fn sample_workspaces_json() -> Value {
+    json!([{
+        "id": 4,
+        "num": 1,
+        "name": "1: web",
+        "visible": true,
+        "focused": true,
+        "urgent": false,
+        "representation": null,
+        "rect": {"x": 0, "y": 0, "width": 0, "height": 0},
+        "output": "DP-1",
+    }])
+}
+
 /// Serve one accepted connection: dispatches each request by its message
 /// type, since the real process may reuse one connection for many requests
 /// (command-worker, refresh-worker) or hold it open as an event stream
@@ -132,6 +148,13 @@ fn serve_connection(mut s: UnixStream, tree: &Value, run_command_tx: &mpsc::Send
                 let cmd = String::from_utf8_lossy(&payload).into_owned();
                 let _ = run_command_tx.send(cmd);
                 if write_i3_frame(&mut s, typ, b"[{\"success\":true}]").is_err() {
+                    break;
+                }
+            }
+            GET_WORKSPACES => {
+                let body = serde_json::to_vec(&sample_workspaces_json())
+                    .expect("workspaces fixture serializes");
+                if write_i3_frame(&mut s, typ, &body).is_err() {
                     break;
                 }
             }
@@ -269,6 +292,57 @@ fn stdin_click_and_refresh_worker_round_trip_through_real_process() {
     let _ = child.kill();
     let _ = child.wait();
     let _ = std::fs::remove_file(&sock_path);
+}
+
+/// On Wayland the layer-shell exclusive zone already reserves the panel's
+/// space, so gaps written on top of it would reserve it twice.
+#[test]
+fn wayland_backend_never_sends_gaps_commands() {
+    let sock_path = temp_sock("wayland");
+    let run_command_rx = start_fake_i3_server(&sock_path);
+
+    let mut child = Command::new(env!("CARGO_BIN_EXE_tauler-i3"))
+        .env("I3SOCK", &sock_path)
+        .env_remove("SWAYSOCK")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .expect("failed to spawn tauler-i3");
+    let mut stdin = child.stdin.take().expect("child stdin");
+
+    // Commands run in FIFO order, so once the switch arrives, any gaps
+    // command caused by the init lines before it has arrived too.
+    for line in [
+        r#"{"type":"init","backend":"wayland","output":"DP-1","gaps":{"top":40}}"#,
+        r#"{"type":"init","backend":"wayland","output":"DP-1","gaps":{"top":60}}"#,
+        r#"{"type":"switchWorkspace","workspace":"1: web"}"#,
+    ] {
+        writeln!(stdin, "{line}").expect("write stdin event");
+    }
+    stdin.flush().expect("flush stdin events");
+
+    let mut before_switch = Vec::new();
+    let saw_switch_command = loop {
+        match run_command_rx.recv_timeout(Duration::from_secs(5)) {
+            Ok(cmd) if cmd.contains("workspace \"1: web\"") => break true,
+            Ok(cmd) => before_switch.push(cmd),
+            Err(_) => break false,
+        }
+    };
+
+    let _ = child.kill();
+    let _ = child.wait();
+    let _ = std::fs::remove_file(&sock_path);
+
+    assert!(
+        saw_switch_command,
+        "switch command never arrived, got: {before_switch:?}"
+    );
+    assert!(
+        !before_switch.iter().any(|cmd| cmd.contains("gaps")),
+        "gaps commands sent on Wayland: {before_switch:?}"
+    );
 }
 
 /// stdout is a JSON-lines protocol, so log output must go to stderr. Point

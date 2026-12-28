@@ -2,12 +2,15 @@ use crate::ipc::{BarConfig, GapOverrides};
 
 /// The environment tauler reports at startup.
 ///
-/// Deliberately just facts: which output the bar is on, and whatever gaps the
-/// layout declared. tauler used to also send derived `config.left`/`right`/
-/// `outer_gap` — its guess at what the gaps should be — which this module then
-/// had to allow overriding. Panel geometry is tauler's to know; what i3 should
-/// reserve is this module's to decide, and the layout file's to state.
+/// Deliberately just facts: the backend, which output the bar is on, and
+/// whatever gaps the layout declared. tauler used to also send derived
+/// `config.left`/`right`/`outer_gap` — its guess at what the gaps should be —
+/// which this module then had to allow overriding. Panel geometry is tauler's
+/// to know; what i3 should reserve is this module's to decide, and the layout
+/// file's to state.
 pub struct InitEvent {
+    /// `None` from older tauler versions, which don't send it.
+    pub backend: Option<String>,
     pub output: String,
     pub gaps: GapOverrides,
 }
@@ -28,6 +31,7 @@ pub fn parse_init_event(json: &str) -> Option<InitEvent> {
     }
     let side = |name: &str| val["gaps"][name].as_u64().map(|v| v as u32);
     Some(InitEvent {
+        backend: val["backend"].as_str().map(str::to_string),
         output: val["output"].as_str()?.to_string(),
         gaps: GapOverrides {
             left: side("left"),

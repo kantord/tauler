@@ -59,7 +59,7 @@ fn main() {
     // refresh-worker's hint channel: fed by the subscribe thread.
     let (refresh_tx, refresh_rx) = mpsc::channel::<()>();
 
-    let gaps_enabled = gap_management_enabled(&init.output);
+    let gaps_enabled = gap_management_enabled(init.backend.as_deref(), &init.output);
 
     // Command-worker: owns one dedicated RUN_COMMAND connection.
     {
