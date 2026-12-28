@@ -61,7 +61,7 @@
     "html-validate": "11.30.0",
     "oxfmt": "0.83.0",
     "oxlint": "1.99.0",
-    "shiki": "4.6.1",
+    "shiki": "4.8.2",
     "sirv-cli": "3.0.1",
     "tailwindcss": "4.3.5",
     "typescript": "7.1.2"
