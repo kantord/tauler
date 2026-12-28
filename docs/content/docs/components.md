@@ -166,7 +166,7 @@ block-level element:
 ```jsx
 const [, dispatch] = useService("~/.config/tauler/bin/volume");
 
-<div class="w-[120px] h-[16px]" on_drag={p => [dispatch.set({ value: Math.round(p.x / p.width * 100) })]} />
+<div class="w-[120px] h-[16px]" on_drag={p => [dispatch.set({ value: Math.max(0, Math.min(100, Math.round(p.x / p.width * 100))) })]} />
 ```
 
 [Build a control that drags](/docs/interaction/drags/) covers `on_drag`: the pointer it

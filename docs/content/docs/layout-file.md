@@ -237,7 +237,7 @@ failed reload does.
 
 A [store](/docs/data/shared-stores/) keeps its value, as long as the new layout still
 declares it under the same name in the same file. **A store you rename, move to another
-file, or drop loses its value.** A [local store](/docs/data/local-stores/#behaviour)
+file, or drop loses its value.** A [local store](/docs/data/local-stores/#keep-a-store-from-starting-over)
 whose component is only written once a stream has a value also starts over: the first run after a reload has no stream values.
 
 ## Show the wallpaper through a panel [#seeing-through-a-panel]

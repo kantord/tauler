@@ -56,7 +56,7 @@ Return a list of events from the handler. This one sets the volume through the p
 ```jsx
 const [, dispatch] = useService("~/.config/tauler/bin/volume");
 
-<div on_drag={(p) => [dispatch.set({ value: Math.round(p.x / p.width * 100) })]} />
+<div class="h-2 w-full" on_drag={(p) => [dispatch.set({ value: Math.round(p.x / p.width * 100) })]} />
 ```
 
 ### Read how far the pointer has moved
@@ -66,7 +66,7 @@ Subtract the press point. It needs no scale:
 ```jsx
 const dial = store({ turn: 0 });
 
-<div on_drag={(p) => { dial.turn = p.x - p.press_x; }} />
+<div class="h-2 w-full" on_drag={(p) => { dial.turn = p.x - p.press_x; }} />
 ```
 
 ### Keep the value inside a range
@@ -84,7 +84,7 @@ Round to a step:
 ```jsx
 const [, dispatch] = useService("~/.config/tauler/bin/volume");
 
-<div on_drag={(p) => [dispatch.set({ value: Math.round(p.x / p.width * 20) * 5 })]} />
+<div class="h-2 w-full" on_drag={(p) => [dispatch.set({ value: Math.round(p.x / p.width * 20) * 5 })]} />
 ```
 
 ## Rules

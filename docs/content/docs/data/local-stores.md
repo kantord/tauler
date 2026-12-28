@@ -6,7 +6,7 @@ template: article
 
 You want a component that remembers something, such as whether it is open, and you want
 each copy of it to remember its own value. Declare a store inside the component. Every
-place the component is written then gets its own store. A store declared inside a
+place the component is written, each with its own `key`, then gets its own store. A store declared inside a
 function is a **local store**.
 
 ```jsx

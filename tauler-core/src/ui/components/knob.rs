@@ -70,7 +70,7 @@ fn needle(degrees: f64) -> Node {
 /// Like every [Control](/docs/components/#control-components), it keeps no value of its
 /// own: it draws `value` as given on every run, and `on_change` returns the events to
 /// send. Omit `on_change` and the knob still renders, but it is not interactive.
-/// That section also shows a knob wired to a program.
+/// That section also shows a knob wired to a store.
 ///
 /// | prop | meaning |
 /// |---|---|

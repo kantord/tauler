@@ -539,7 +539,7 @@ A Unit key is not checked the way a [`<D3Figure>` key](/docs/components/#d3figur
   the same thing it does on the very first Sweep. A Unit does not need to know whether it
   has run before.
 - **On a reload.** When the layout file reloads, Tauler waits for a Sweep in flight to
-  finish first. It draws nothing new until that Sweep is done.
+  finish first. The new layout is drawn once, but nothing updates and no click is handled until that Sweep is done.
 - **When an Item leaves the layout.** `exit` runs only for an Item missing from a batch that
   is otherwise still present. A Unit with *zero* Items anywhere in the current render gets
   no batch at all, and nothing calls `observe()` for it to diff against. So `exit` fires
