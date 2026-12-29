@@ -21,8 +21,8 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, OnceLock, RwLock};
 
 use takumi::prelude::{
-    Cache, CacheOptions, FontResource, Fonts, GenericFamily, ImageCacheMode, ImageSource, Node,
-    RenderOptions, SvgOptions, Viewport,
+    Cache, CacheOptions, FontResource, FontSource, Fonts, GenericFamily, ImageCacheMode,
+    ImageSource, Node, RenderOptions, SvgOptions, Viewport,
 };
 use takumi::{render, render_svg};
 
@@ -392,6 +392,56 @@ fn generic_family(alias: &str) -> Option<String> {
         .filter(|name| !name.is_empty())
 }
 
+/// A font file's bytes: mapped from disk when that is safe, else read into memory.
+///
+/// Fonts are most of what a small bar would hold: an emoji font alone is over 10 MB.
+/// Mapped, only the parts that are used take memory, and the kernel can take those
+/// back. But if a mapped file is cut short, reading the lost part kills the process
+/// with SIGBUS, and `cp new.ttf old.ttf` does cut the old file short. So only
+/// [`installed_by_the_system`] files are mapped: package managers put a new file in
+/// the old one's place, which leaves the mapped one whole.
+#[derive(Clone)]
+enum FontFile {
+    Mapped(Arc<memmap2::Mmap>),
+    Read(Arc<Vec<u8>>),
+}
+
+impl FontFile {
+    fn open(path: &Path) -> std::io::Result<Self> {
+        let file = std::fs::File::open(path)?;
+        if installed_by_the_system(&file.metadata()?) {
+            // SAFETY: the bytes must not change while mapped; see the type's docs.
+            return Ok(Self::Mapped(Arc::new(unsafe {
+                memmap2::Mmap::map(&file)?
+            })));
+        }
+        Ok(Self::Read(Arc::new(std::fs::read(path)?)))
+    }
+
+    fn source(&self) -> FontSource<'static> {
+        match self {
+            Self::Mapped(bytes) => FontSource::from_shared(bytes.clone()),
+            Self::Read(bytes) => FontSource::from_shared(bytes.clone()),
+        }
+    }
+
+    /// Give back the pages registering read: it hashes the whole file. What is drawn
+    /// with later is read from disk again.
+    fn release_pages(&self) {
+        if let Self::Mapped(bytes) = self {
+            // SAFETY: the mapping is read-only and backed by the file, so a dropped
+            // page comes back with the same bytes.
+            let _ = unsafe { bytes.unchecked_advise(memmap2::UncheckedAdvice::DontNeed) };
+        }
+    }
+}
+
+/// Whether only root can change a file, as with fonts a package installed.
+fn installed_by_the_system(file: &std::fs::Metadata) -> bool {
+    use std::os::unix::fs::MetadataExt;
+    file.uid() == 0 && file.mode() & 0o022 == 0
+}
+
 /// Register each file's faces, so every weight and style resolves to a real font
 /// rather than a synthesised one. Reports whether any face was actually taken.
 ///
@@ -400,10 +450,10 @@ fn generic_family(alias: &str) -> Option<String> {
 fn register_files(fonts: &mut Fonts, files: &[PathBuf], generic: Option<GenericFamily>) -> bool {
     let mut registered = false;
     for path in files {
-        let Ok(bytes) = std::fs::read(path) else {
+        let Ok(file) = FontFile::open(path) else {
             continue;
         };
-        let mut resource = FontResource::new(bytes);
+        let mut resource = FontResource::new(file.source());
         if let Some(generic) = generic {
             resource = resource.generic_family(generic);
         }
@@ -413,6 +463,7 @@ fn register_files(fonts: &mut Fonts, files: &[PathBuf], generic: Option<GenericF
                 tracing::warn!(path = %path.display(), ?error, "could not register font")
             }
         }
+        file.release_pages();
     }
     registered
 }
@@ -467,11 +518,13 @@ fn with_symbol_fallback(path: Option<&Path>) -> Fonts {
     let Some(path) = path else {
         return Fonts::default();
     };
-    let fonts = std::fs::read(path)
+    let fonts = FontFile::open(path)
         .map_err(|error| error.to_string())
-        .and_then(|bytes| {
-            Fonts::with_system_fonts([FontResource::new(bytes)])
-                .map_err(|error| format!("{error:?}"))
+        .and_then(|file| {
+            let fonts = Fonts::with_system_fonts([FontResource::new(file.source())])
+                .map_err(|error| format!("{error:?}"));
+            file.release_pages();
+            fonts
         });
     fonts.unwrap_or_else(|error| {
         tracing::warn!(path = %path.display(), error, "could not load the symbol font");
@@ -1627,6 +1680,21 @@ mod tests {
         let mut pixels = vec![1, 2, 3, 4, 0xff, 0x80, 0x01, 0xff];
         super::rgba_to_bgrx(&mut pixels);
         assert_eq!(pixels, [3, 2, 1, 0, 0x01, 0x80, 0xff, 0]);
+    }
+
+    /// A file its owner can overwrite must not be mapped: cutting it short would
+    /// kill tauler with SIGBUS.
+    #[test]
+    fn a_font_file_others_can_change_is_read_not_mapped() {
+        use std::os::unix::fs::PermissionsExt;
+        let file = tempfile::NamedTempFile::new().unwrap();
+        std::fs::write(file.path(), b"font").unwrap();
+        let mode = std::fs::Permissions::from_mode(0o666);
+        std::fs::set_permissions(file.path(), mode).unwrap();
+        assert!(matches!(
+            super::FontFile::open(file.path()).unwrap(),
+            super::FontFile::Read(_)
+        ));
     }
 
     // -----------------------------------------------------------------------

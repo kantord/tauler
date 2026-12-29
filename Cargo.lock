@@ -6833,6 +6833,7 @@ dependencies = [
  "image",
  "json-canon",
  "libc",
+ "memmap2",
  "minijinja",
  "notify",
  "optative",
