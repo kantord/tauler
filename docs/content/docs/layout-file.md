@@ -60,6 +60,17 @@ A `layout.op.mdx` with no frontmatter block at all is valid. The shipped default
 theme and fonts then apply, the same as an absent `config.yaml` always meant. The theme
 choices are on the [Themes](/docs/themes/) page.
 
+**`memory.frame_cache_mb` limits the memory Tauler uses to keep recently drawn panels.**
+A panel that returns to an earlier look is then shown without being drawn again:
+
+```yaml
+memory:
+  frame_cache_mb: 64
+```
+
+The value is a whole number of megabytes. The default is 16, and 0 turns it off. Raise it
+if large panels switch back and forth between a few looks.
+
 **The legacy path still works.** Tauler checks `~/.config/tauler/layout.jsx` plus a
 sibling `~/.config/tauler/config.yaml` when `layout.op.mdx` doesn't exist. New setups
 should use `layout.op.mdx`.

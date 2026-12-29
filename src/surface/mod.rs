@@ -436,7 +436,9 @@ mod tests {
                     RenderJob::Repaint(request) => {
                         let _ = repaints.send(request);
                     }
-                    RenderJob::Forget { .. } | RenderJob::FontsChanged => {}
+                    RenderJob::Forget { .. }
+                    | RenderJob::FontsChanged
+                    | RenderJob::FrameCacheLimit { .. } => {}
                 }
             }
         });

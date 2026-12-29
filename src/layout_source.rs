@@ -6,7 +6,7 @@
 //! `docs/adr/0036-the-layout-files-config-moves-into-its-own-frontmatter.md`
 //! for the full rationale:
 //!
-//! - `layout.op.mdx`: a single file, YAML frontmatter for `theme`/`fonts` above a JSX
+//! - `layout.op.mdx`: a single file, YAML frontmatter for `theme`/`fonts`/`memory` above a JSX
 //!   body. tauler does its own plain-text frontmatter split (see [`split_frontmatter`])
 //!   and passes the body through unchanged, below as many blank lines as the frontmatter
 //!   took ([`LoadedLayout::js_source`]) — there is no markdown/mdx lowering step. Layout
