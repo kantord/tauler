@@ -59,7 +59,7 @@ jobs:
       # "Build the browser assets" step — same toolchain, same recipe.
       - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
         with:
-          toolchain: "1.100.1"
+          toolchain: "1.101.0"
           targets: wasm32-unknown-unknown
 
       # deploy-docs.yaml's own version of this step uses `sudo` and skips a C
