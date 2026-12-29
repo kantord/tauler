@@ -7,6 +7,34 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.13.4](https://github.com/kantord/tauler/compare/tauler-v0.13.2...tauler-v0.13.4) - 2026-12-29
+
+### Fixed
+
+- *(deps)* update rust crate jsonschema to v0.67.0 ([#1025](https://github.com/kantord/tauler/pull/1025))
+- *(deps)* update rust crate proc-macro2 to v1.0.109 ([#1027](https://github.com/kantord/tauler/pull/1027))
+- *(deps)* update rust crate tokio to v1.55.0 ([#1026](https://github.com/kantord/tauler/pull/1026))
+- *(deps)* update oxc crates to v0.164.0 ([#1024](https://github.com/kantord/tauler/pull/1024))
+- stop subprocesses when tauler is ended by a signal ([#1022](https://github.com/kantord/tauler/pull/1022))
+- log every handler error, not only the first per position ([#1021](https://github.com/kantord/tauler/pull/1021))
+- log missing and undecodable image files ([#1020](https://github.com/kantord/tauler/pull/1020))
+- update ctx when the screen or DPI changes ([#1019](https://github.com/kantord/tauler/pull/1019))
+- report layout errors at their line in layout.op.mdx ([#1018](https://github.com/kantord/tauler/pull/1018))
+- *(deps)* update rust crate wasm-bindgen to v0.2.131 ([#1006](https://github.com/kantord/tauler/pull/1006))
+- *(tauler-i3)* write no gaps on Wayland ([#1015](https://github.com/kantord/tauler/pull/1015))
+- *(deps)* bump zbus to 5.19.1 and 6.9.0 for RUSTSEC-2026-0724 ([#1012](https://github.com/kantord/tauler/pull/1012))
+- *(deps)* update rust crate zbus to v6.8.0 ([#996](https://github.com/kantord/tauler/pull/996))
+- *(deps)* update patch updates ([#985](https://github.com/kantord/tauler/pull/985))
+
+### Other
+
+- draw frames without a second pixel buffer or per-tick context copies ([#1035](https://github.com/kantord/tauler/pull/1035))
+- release ([#994](https://github.com/kantord/tauler/pull/994))
+- keep wasm-bindgen-cli in step with the wasm-bindgen crate ([#1023](https://github.com/kantord/tauler/pull/1023))
+- more style&structural&accuracy improvements ([#1011](https://github.com/kantord/tauler/pull/1011))
+- *(docgen)* update knob and slider snapshots for takumi 2.23 ([#1009](https://github.com/kantord/tauler/pull/1009))
+- *(web-e2e)* pass the resolvers argument resvg 0.51 requires ([#1008](https://github.com/kantord/tauler/pull/1008))
+
 ## [0.13.3](https://github.com/kantord/tauler/compare/tauler-v0.13.2...tauler-v0.13.3) - 2026-12-28
 
 ### Fixed

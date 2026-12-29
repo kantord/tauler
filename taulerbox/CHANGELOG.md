@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.13.4](https://github.com/kantord/tauler/compare/taulerbox-v0.13.2...taulerbox-v0.13.4) - 2026-12-29
+
+### Fixed
+
+- *(deps)* update rust crate tokio to v1.55.0 ([#1026](https://github.com/kantord/tauler/pull/1026))
+
+### Other
+
+- release ([#994](https://github.com/kantord/tauler/pull/994))
+- *(deps)* update debian:trixie docker digest to db311a2 ([#992](https://github.com/kantord/tauler/pull/992))
+
 ## [0.13.3](https://github.com/kantord/tauler/compare/taulerbox-v0.13.2...taulerbox-v0.13.3) - 2026-12-28
 
 ### Other

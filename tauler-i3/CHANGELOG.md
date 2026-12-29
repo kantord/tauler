@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.13.4](https://github.com/kantord/tauler/compare/tauler-i3-v0.13.2...tauler-i3-v0.13.4) - 2026-12-29
+
+### Fixed
+
+- *(tauler-i3)* write no gaps on Wayland ([#1015](https://github.com/kantord/tauler/pull/1015))
+
+### Other
+
+- release ([#994](https://github.com/kantord/tauler/pull/994))
+
 ## [0.13.3](https://github.com/kantord/tauler/compare/tauler-i3-v0.13.2...tauler-i3-v0.13.3) - 2026-12-28
 
 ### Fixed

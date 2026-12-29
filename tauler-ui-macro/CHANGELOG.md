@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.18](https://github.com/kantord/tauler/compare/tauler-ui-macro-v0.1.17...tauler-ui-macro-v0.1.18) - 2026-12-29
+
+### Fixed
+
+- *(deps)* update rust crate proc-macro2 to v1.0.109 ([#1027](https://github.com/kantord/tauler/pull/1027))
+
 ## [0.1.17](https://github.com/kantord/tauler/compare/tauler-ui-macro-v0.1.16...tauler-ui-macro-v0.1.17) - 2026-11-15
 
 ### Fixed
