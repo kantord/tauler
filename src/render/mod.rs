@@ -238,12 +238,22 @@ pub fn render_frame_keyed(
     dpr: f32,
     backdrop: Option<&Backdrop>,
 ) -> Arc<Vec<u8>> {
-    let rgba = raster(content, width, height, dpr, backdrop);
-    let mut bgrx = Vec::with_capacity(rgba.len());
-    for px in rgba.as_chunks::<4>().0 {
-        bgrx.extend_from_slice(&[px[2], px[1], px[0], 0x00]);
+    let mut pixels = raster(content, width, height, dpr, backdrop);
+    rgba_to_bgrx(&mut pixels);
+    Arc::new(pixels)
+}
+
+/// Reorder RGBA into BGRX in the buffer takumi returned: a frame is megabytes, so a
+/// second buffer costs more than the reordering.
+///
+/// Whole pixels rather than bytes, because the compiler turns this into vector code;
+/// swapping byte by byte takes twice as long.
+fn rgba_to_bgrx(pixels: &mut [u8]) {
+    for px in pixels.as_chunks_mut::<4>().0 {
+        let rgba = u32::from_le_bytes(*px);
+        let bgrx = ((rgba >> 16) & 0xff) | (rgba & 0xff00) | ((rgba & 0xff) << 16);
+        *px = bgrx.to_le_bytes();
     }
-    Arc::new(bgrx)
 }
 
 /// Render `content` into a raw RGBA framebuffer (no channel swap, alpha preserved).
@@ -566,11 +576,21 @@ fn collect_font_files(dir: &Path, out: &mut Vec<PathBuf>) {
     }
 }
 
+/// Load the image files `layout` names that are not loaded yet.
+///
+/// Runs on every tick, so it looks before it writes: taking the context for writing
+/// copies it whenever a render holds a snapshot.
 pub fn preload_layout_images(layout: &serde_json::Value) {
+    // The snapshot has to be gone before the write, or it forces that copy itself.
+    let nothing_to_load = unloaded_images(layout, &snapshot()).is_empty();
+    if nothing_to_load {
+        return;
+    }
     with_global_ctx_mut(|global| preload_layout_images_impl(layout, global));
 }
 
-fn preload_layout_images_impl(layout: &serde_json::Value, global: &mut RenderContext) {
+/// The image files `layout` names that `global` does not hold, each listed once.
+fn unloaded_images(layout: &serde_json::Value, global: &RenderContext) -> Vec<String> {
     fn walk(value: &serde_json::Value, srcs: &mut Vec<String>) {
         match value {
             serde_json::Value::Object(map) => {
@@ -596,24 +616,30 @@ fn preload_layout_images_impl(layout: &serde_json::Value, global: &mut RenderCon
     let mut srcs = Vec::new();
     walk(layout, &mut srcs);
 
-    for src in srcs {
+    srcs.sort_unstable();
+    srcs.dedup();
+    srcs.retain(|src| {
         if src.starts_with("http://") || src.starts_with("https://") || src.starts_with("data:") {
-            continue;
+            return false;
         }
         // Resources tauler binds itself, not files to read — `tauler:root-bg` and
         // `tauler:picture/<key>` are bound per render by `frame_options`. The
         // scheme is what makes it impossible for a file of that name to shadow
         // one (ADR 0016).
         if src.starts_with(crate::scheme::SCHEME) {
-            continue;
+            return false;
         }
         // Called on every tick, so an already-loaded path must not be re-read
         // and re-decoded. Keyed by src alone: a file that changes on disk keeps
         // its first contents until tauler restarts, which is the same bargain
         // as the font set and cheaper than stat-ing every image every tick.
-        if global.images.contains_key(src.as_str()) {
-            continue;
-        }
+        !global.images.contains_key(src.as_str())
+    });
+    srcs
+}
+
+fn preload_layout_images_impl(layout: &serde_json::Value, global: &mut RenderContext) {
+    for src in unloaded_images(layout, global) {
         let bytes = match std::fs::read(&src) {
             Ok(bytes) => bytes,
             Err(error) => {
@@ -1594,6 +1620,13 @@ mod tests {
             "speedup p50: {:.1}×",
             times_sys[N / 2] as f64 / times_min[N / 2].max(1) as f64
         );
+    }
+
+    #[test]
+    fn a_frame_is_the_rgba_pixels_with_red_and_blue_swapped_and_no_alpha() {
+        let mut pixels = vec![1, 2, 3, 4, 0xff, 0x80, 0x01, 0xff];
+        super::rgba_to_bgrx(&mut pixels);
+        assert_eq!(pixels, [3, 2, 1, 0, 0x01, 0x80, 0xff, 0]);
     }
 
     // -----------------------------------------------------------------------
