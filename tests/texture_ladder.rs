@@ -229,7 +229,8 @@ fn panel_spec(width: u32, height: u32) -> SurfaceSpec {
         // wallpaper have to agree on one. `None` means "no root-bg at all".
         output: Some(OUTPUT.into()),
         above: false,
-        content: serde_json::Value::Null,
+        // crop_for crops only for a panel that names root-bg.
+        content: serde_json::json!({ "type": "img", "src": backdrop::ROOT_BG_KEY }),
         dpr: 1.0,
     }
 }
