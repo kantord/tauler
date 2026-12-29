@@ -236,7 +236,7 @@ impl<DM: DisplayManager> Presenter<DM> {
                     dm.update_dimensions(panel, &spec)?;
                     self.sizes
                         .insert(spec.id.clone(), (frame.width, frame.height));
-                    if let Err(e) = dm.update_image(panel, &frame.pixels[..]) {
+                    if let Err(e) = dm.update_image(panel, &frame.pixels) {
                         tracing::error!(panel = %spec.id, error = %e, "presenter resize update_image failed");
                     }
                 }
@@ -266,7 +266,7 @@ impl<DM: DisplayManager> Presenter<DM> {
                     return Ok(());
                 }
                 if let Some(panel) = self.panels.get_mut(&id) {
-                    if let Err(e) = dm.update_image(panel, &frame.pixels[..]) {
+                    if let Err(e) = dm.update_image(panel, &frame.pixels) {
                         tracing::error!(panel = %id, error = %e, "presenter update_image failed");
                     } else if let Some(t) = frame.trace.as_ref() {
                         tracing::debug!(
@@ -329,7 +329,7 @@ mod tests {
             self.calls.push(format!("resize:{}:{}", spec.id, panel));
             Ok(())
         }
-        fn update_image(&mut self, panel: &mut u32, _bgrx: &[u8]) -> anyhow::Result<()> {
+        fn update_image(&mut self, panel: &mut u32, _bgrx: &Arc<Vec<u8>>) -> anyhow::Result<()> {
             self.calls.push(format!("image:{}", panel));
             Ok(())
         }

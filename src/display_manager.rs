@@ -1,3 +1,5 @@
+use std::sync::Arc;
+
 use crate::layout::SurfaceSpec;
 use crate::presentation::SurfaceFrame;
 
@@ -19,7 +21,7 @@ pub trait DisplayManager {
         panel: &mut Self::Panel,
         spec: &SurfaceSpec,
     ) -> anyhow::Result<()>;
-    fn update_image(&mut self, panel: &mut Self::Panel, bgrx: &[u8]) -> anyhow::Result<()>;
+    fn update_image(&mut self, panel: &mut Self::Panel, bgrx: &Arc<Vec<u8>>) -> anyhow::Result<()>;
     fn delete_window(&mut self, panel: Self::Panel) -> anyhow::Result<()>;
 
     /// Paint `frame` into the desktop background of the spec's Screen.

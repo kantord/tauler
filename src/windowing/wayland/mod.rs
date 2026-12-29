@@ -640,7 +640,11 @@ impl DisplayManager for WaylandDisplayServer {
         Ok(())
     }
 
-    fn update_image(&mut self, panel: &mut WaylandPanel, bgrx: &[u8]) -> Result<(), anyhow::Error> {
+    fn update_image(
+        &mut self,
+        panel: &mut WaylandPanel,
+        bgrx: &Arc<Vec<u8>>,
+    ) -> Result<(), anyhow::Error> {
         panel.render(bgrx);
         Ok(())
     }
@@ -1088,7 +1092,7 @@ mod tests {
         let mut panel =
             DisplayManager::create_window(&mut server, &spec, &blank_frame(100, 30)).unwrap();
         // Provide a correctly-sized BGRX buffer (width * height * 4 bytes)
-        let bgrx = vec![0u8; (spec.width * spec.height * 4) as usize];
+        let bgrx = std::sync::Arc::new(vec![0u8; (spec.width * spec.height * 4) as usize]);
         let result = DisplayManager::update_image(&mut server, &mut panel, &bgrx);
         assert!(result.is_ok());
     }
