@@ -208,11 +208,16 @@ struct WallpaperSurface {
     viewport: Option<WpViewport>,
     /// Logical size from the latest configure; `(0, 0)` until one arrives.
     configured: (u32, u32),
+    /// The `configured` size the current frame is on screen at; `None` until
+    /// it is painted.
+    painted: Option<(u32, u32)>,
 }
 
 impl WallpaperSurface {
     /// Paint the stored frame, `panel.width` x `panel.height` physical pixels.
     fn render(&mut self) {
+        // Stays `None` if this paint is skipped or fails, so it is retried.
+        self.painted = None;
         if !self.panel.configured {
             return;
         }
@@ -258,6 +263,7 @@ impl WallpaperSurface {
         }
         wl_surf.damage_buffer(0, 0, bw as i32, bh as i32);
         wl_surf.commit();
+        self.painted = Some(self.configured);
     }
 }
 
@@ -504,6 +510,7 @@ impl WaylandDisplayServer {
             pixels: frame.pixels.clone(),
             viewport,
             configured: (0, 0),
+            painted: None,
         })
     }
 
@@ -518,14 +525,21 @@ impl WaylandDisplayServer {
         let (walls, panels): (Vec<_>, Vec<_>) = pending
             .into_iter()
             .partition(|(id, _)| self.wallpapers.values().any(|w| &w.panel.surface_id == id));
-        // Every configure repaints from the stored frame: a changed size needs
-        // a new destination, and an unchanged one is harmless.
+        // A changed size needs a repaint from the stored frame. An unchanged one
+        // must not repaint: before the compositor releases the last buffer, a
+        // repaint takes a new slot, and the pool never shrinks (Sway announces
+        // one size about nine times at startup).
         for (id, size) in walls {
             for w in self.wallpapers.values_mut() {
                 if w.panel.surface_id == id {
                     w.configured = size;
                     w.panel.configured = true;
-                    w.render();
+                    if w.painted == Some(size) {
+                        // The ack of a configure takes effect on the next commit.
+                        w.panel.layer_surface.wl_surface().commit();
+                    } else {
+                        w.render();
+                    }
                 }
             }
         }
@@ -1454,6 +1468,53 @@ mod tests {
             r1.is_ok() && r2.is_ok(),
             "compositor connection broken after render on unconfigured panel: r1={r1:?} r2={r2:?}",
         );
+    }
+
+    /// Repeated configures of one size must not grow a static wallpaper's
+    /// buffer pool: the pool never shrinks again.
+    #[test]
+    fn repeated_same_size_configures_do_not_grow_the_wallpaper_pool() {
+        use crate::windowing::DisplayServer;
+
+        let mut server = match WaylandDisplayServer::connect() {
+            Ok(s) => s,
+            Err(_) => {
+                println!("SKIP: no Wayland compositor available");
+                return;
+            }
+        };
+        let spec = SurfaceSpec {
+            id: "test-wallpaper".to_string(),
+            kind: crate::layout::SurfaceKind::Wallpaper,
+            height: 100,
+            ..minimal_spec()
+        };
+        DisplayManager::paint_wallpaper(&mut server, &spec, &blank_frame(100, 100))
+            .expect("paint_wallpaper must succeed");
+        let surface_id = server.wallpapers[&spec.id].panel.surface_id.clone();
+
+        // Attaching a buffer before the first real configure is a protocol error.
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        while server.state.pending_configures.is_empty() {
+            assert!(
+                std::time::Instant::now() < deadline,
+                "the compositor never configured the wallpaper"
+            );
+            server.dispatch().expect("dispatch must succeed");
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+
+        server.state.pending_configures = vec![(surface_id, (100, 100)); 5];
+        let before = server.wallpapers[&spec.id].panel.pool.len();
+        server.take_pending_configures();
+        let after = server.wallpapers[&spec.id].panel.pool.len();
+
+        assert_eq!(
+            server.wallpapers[&spec.id].painted,
+            Some((100, 100)),
+            "the wallpaper was never painted"
+        );
+        assert_eq!(after, before, "the wallpaper's buffer pool grew");
     }
 
     // ---------------------------------------------------------------------------
