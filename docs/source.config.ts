@@ -1,27 +1,30 @@
-import { defineConfig, defineDocs } from 'fumadocs-mdx/config'
-import { metaSchema, pageSchema } from 'fumadocs-core/source/schema'
+import { defineConfig } from 'fumadocs-mdx/config'
 import { remarkDirectiveAdmonition } from 'fumadocs-core/mdx-plugins'
+import { rehypeCodeFromHighlighter } from 'fumadocs-core/mdx-plugins/rehype-code.core'
+import { createShikiHighlighter } from 'fumadocs-core/highlight/shiki'
+import { createHighlighter, type ShikiTransformer } from 'shiki'
 import remarkDirective from 'remark-directive'
 import { remarkLiteralDirectives } from './src/lib/remark-literal-directives'
 import { taulerCodeTheme } from './src/lib/shiki-theme'
 
-// The published docs: everything a person writing a layout file needs.
-export const docs = defineDocs({
-  dir: 'content/docs',
-  docs: {
-    schema: pageSchema,
-    postprocess: { includeProcessedMarkdown: true },
+// Lets a code panel label itself ("terminal", "jsx") from its language.
+const languageClass: ShikiTransformer = {
+  code(node) {
+    this.addClassToHast(node, `language-${this.options.lang}`)
   },
-  meta: { schema: metaSchema },
-})
+}
 
-// Maintainer-only pages (screenshot galleries). Its own collection so it can
-// never leak into the published sidebar, search index or llms.txt.
-export const devtools = defineDocs({
-  dir: 'content/devtools',
-  docs: { schema: pageSchema },
-  meta: { schema: metaSchema },
-})
+const shikiHighlighter = ({
+  transformers,
+}: {
+  transformers: ShikiTransformer[]
+}) =>
+  createShikiHighlighter(() => createHighlighter({ themes: [], langs: [] }), {
+    // One dark theme: the design's code panels are dark in light mode too.
+    themes: { light: taulerCodeTheme, dark: taulerCodeTheme },
+    defaultColor: false,
+    transformers: [...transformers, languageClass],
+  })
 
 export default defineConfig({
   mdxOptions: {
@@ -43,11 +46,11 @@ export default defineConfig({
         },
       ],
     ],
-    // One dark theme: the design's code panels are dark in light mode too.
-    rehypeCodeOptions: {
-      themes: { light: taulerCodeTheme, dark: taulerCodeTheme },
-      // Lets a code panel label itself ("terminal", "jsx") from its language.
-      addLanguageClass: true,
-    },
+    // The palette is a TextMate theme, which Fumadocs' own highlighter cannot
+    // read, so code goes through Shiki.
+    rehypeCodeOptions: false,
+    rehypePlugins: [
+      [rehypeCodeFromHighlighter, shikiHighlighter, { tokens: 'html' }],
+    ],
   },
 })
