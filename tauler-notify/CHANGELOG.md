@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.13.3](https://github.com/kantord/tauler/compare/tauler-notify-v0.13.2...tauler-notify-v0.13.3) - 2026-12-28
+
+### Fixed
+
+- *(deps)* bump zbus to 5.19.1 and 6.9.0 for RUSTSEC-2026-0724 ([#1012](https://github.com/kantord/tauler/pull/1012))
+- *(deps)* update rust crate zbus to v6.8.0 ([#996](https://github.com/kantord/tauler/pull/996))
+
 ## [0.13.2](https://github.com/kantord/tauler/compare/tauler-notify-v0.13.1...tauler-notify-v0.13.2) - 2026-12-20
 
 ### Fixed

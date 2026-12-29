@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.3](https://github.com/kantord/tauler/compare/tauler-core-v0.4.2...tauler-core-v0.4.3) - 2026-12-28
+
+### Fixed
+
+- *(deps)* update oxc crates to v0.164.0 ([#1024](https://github.com/kantord/tauler/pull/1024))
+- report layout errors at their line in layout.op.mdx ([#1018](https://github.com/kantord/tauler/pull/1018))
+- *(deps)* update rust crate wasm-bindgen to v0.2.131 ([#1006](https://github.com/kantord/tauler/pull/1006))
+- *(deps)* update patch updates ([#985](https://github.com/kantord/tauler/pull/985))
+
+### Other
+
+- more style&structural&accuracy improvements ([#1011](https://github.com/kantord/tauler/pull/1011))
+
 ## [0.4.2](https://github.com/kantord/tauler/compare/tauler-core-v0.4.1...tauler-core-v0.4.2) - 2026-12-20
 
 ### Fixed
