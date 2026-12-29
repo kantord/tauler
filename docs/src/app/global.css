@@ -277,13 +277,12 @@
   [role='dialog'] {
     box-shadow: none;
   }
-  /* Fumadocs' search dialog sets matches and result titles in fd-primary,
+  /* Fumadocs' search dialog sets matches and table row names in fd-primary,
      which is orange: a fill, not text. They take orange-ink.
      This override exists because Fumadocs uses one slot, fd-primary, for
      both fill and text. Recheck it whenever Fumadocs is upgraded: the
-     selectors match its class strings (`text-fd-primary`,
-     `first:text-fd-primary`) and its `fd-search` highlight name. */
-  [role='dialog'] .text-fd-primary,
+     selectors match its class string (`first:text-fd-primary`) and its
+     `fd-search` highlight name. */
   [role='dialog'] [class*='first:text-fd-primary'] > :first-child {
     color: var(--orange-ink);
   }

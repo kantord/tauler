@@ -13,7 +13,7 @@ export default async function Page(props: Props) {
   const { slug } = await props.params
   const page = devtools.getPage(slug)
   if (!page) notFound()
-  const MDX = page.data.body
+  const { body: MDX } = await page.data.load()
   return (
     <>
       <Wallpaper />

@@ -10,7 +10,6 @@
   "ignorePatterns": [
     "dist/",
     ".next/",
-    ".source/",
     "node_modules/",
     ".tauler/",
     "public/tauler/",

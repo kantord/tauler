@@ -1,5 +1,12 @@
-import { docs, devtools as devtoolsCollection } from 'collections/server'
 import { llms, loader } from 'fumadocs-core/source'
+import { defineDocs } from 'fumadocs-mdx/macro'
+
+// The published docs: everything a person writing a layout file needs.
+const docs = defineDocs({ dir: 'content/docs' })
+
+// Maintainer-only pages (screenshot galleries). Its own collection so it can
+// never leak into the published sidebar, search index or llms.txt.
+const devtoolsDocs = defineDocs({ dir: 'content/devtools' })
 
 export const source = loader({
   baseUrl: '/docs',
@@ -9,7 +16,7 @@ export const source = loader({
 // Maintainer-only, unlisted: never in the docs sidebar, search or llms.txt.
 export const devtools = loader({
   baseUrl: '/devtools',
-  source: devtoolsCollection.toFumadocsSource(),
+  source: devtoolsDocs.toFumadocsSource(),
 })
 
 export const docsLlms = llms(source, {

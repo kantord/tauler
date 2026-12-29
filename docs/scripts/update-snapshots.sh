@@ -34,11 +34,10 @@ TEST_CMD="pnpm exec playwright test $UPDATE $*"
 
 # On exit, failure too: delete the container's build output and hand the test
 # reports back to the invoking user. The build output is root-owned and has
-# the container's paths baked in (.source/ imports /repo/docs/...), so a host
-# build that reuses it fails with "Module not found ... outside configured
-# roots".
+# the container's paths baked in, so a host build that reuses it fails with
+# "Module not found ... outside configured roots".
 trap 'docker run --rm -v "$(pwd):/d" alpine sh -c \
-  "rm -rf /d/dist /d/.next /d/.source; \
+  "rm -rf /d/dist /d/.next; \
    chown -R $(id -u):$(id -g) /d/test-results" \
   2>/dev/null || true' EXIT
 
@@ -49,6 +48,6 @@ docker run --rm -e CI=true \
     pnpm install --frozen-lockfile
     # The host's build caches were made by a different Node and toolchain;
     # build from scratch, as CI's fresh checkout does.
-    rm -rf .next .source dist
+    rm -rf .next dist
     $TEST_CMD
   "

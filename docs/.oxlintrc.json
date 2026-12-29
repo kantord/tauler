@@ -12,7 +12,6 @@
   "ignorePatterns": [
     "dist/",
     ".next/",
-    ".source/",
     "public/tauler/",
     "src/components/site/room/vendor/",
     ".tauler/"

@@ -11,8 +11,7 @@ import {
   SearchDialogOverlay,
   type SharedProps,
 } from 'fumadocs-ui/components/dialog/search'
-import { experimental_useSearch as useSearch } from 'fumadocs-core/search/client'
-import { staticClient } from 'fumadocs-core/search/client/orama-static'
+import { useStaticSearch } from 'fumadocs-core/search/client/orama-static'
 import { X } from 'lucide-react'
 import { useMemo } from 'react'
 import { Icon } from '@/components/ui/icon'
@@ -25,22 +24,10 @@ import {
 
 // More results than the index holds.
 const ALL = 1_000_000
-const matches = staticClient()
-// With no query, this one lists every heading. Both read one download.
-const headings = staticClient({
-  search: {
-    where: { type: 'heading' },
-    limit: ALL,
-    groupBy: { properties: ['page_id'], maxResult: ALL },
-  },
-})
-
-async function searchSections(query: string) {
-  const [hits, all] = await Promise.all([
-    matches.search(query),
-    headings.search(''),
-  ])
-  return withHeadings(hits, all)
+const HEADINGS = {
+  where: { type: 'heading' },
+  limit: ALL,
+  groupBy: { properties: ['page_id'], maxResult: ALL },
 }
 
 // Static search: the index is prerendered at /api/search and filtered in the
@@ -49,10 +36,22 @@ async function searchSections(query: string) {
 // 12px from the edges on a phone and 600px wide, 80px down, from 768px.
 // 82 and 150px are what sits above, around and below the result list.
 export default function DefaultSearchDialog(props: SharedProps) {
-  const search = useSearch(searchSections)
+  const search = useStaticSearch()
+  // Its query stays empty, so it lists every heading. Both read one download.
+  const { data: headings } = useStaticSearch({
+    search: HEADINGS,
+    allowEmpty: true,
+    delayMs: 0,
+  })
   const results = useMemo(
-    () => search.data && summarise(search.data.items, search.data.query),
-    [search.data],
+    () =>
+      search.data &&
+      headings &&
+      summarise(
+        withHeadings(search.data.items, headings.items),
+        search.data.query,
+      ),
+    [search.data, headings],
   )
   return (
     <SearchDialog {...search} {...props}>

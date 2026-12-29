@@ -23,7 +23,7 @@ export default async function Page(props: Props) {
   if (target) return <Moved target={target} />
   const page = source.getPage(slug)
   if (!page) notFound()
-  const MDX = page.data.body
+  const { body: MDX, toc } = await page.data.load()
 
   return (
     <DocsTiles
@@ -31,7 +31,7 @@ export default async function Page(props: Props) {
       url={page.url}
       title={page.data.title}
       description={page.data.description}
-      toc={page.data.toc}
+      toc={toc}
     >
       <MDX
         components={getMDXComponents({ a: createRelativeLink(source, page) })}

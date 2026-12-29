@@ -1,4 +1,3 @@
-import type { SortedResult } from 'fumadocs-core/search'
 import type { SearchResultItem } from 'fumadocs-core/search/client'
 
 type Hit = Extract<SearchResultItem, { hastContent: unknown }>
@@ -16,6 +15,10 @@ export type Result = Hit & {
   path: string
   snippet?: Segment[]
 }
+
+/** Every hit on its own: Fumadocs gathers the rows of one table. */
+const flat = (items: SearchResultItem[]): Hit[] =>
+  items.flatMap((i) => (i.type === 'table' ? i.rows : [i]))
 
 function textOf(node: Node): string {
   if (node.type === 'text') return node.value
@@ -68,11 +71,14 @@ function snippet(text: string, query: string): Segment[] {
  * `headings` holds every heading of the index.
  */
 export function withHeadings(
-  hits: SortedResult[],
-  headings: SortedResult[],
-): SortedResult[] {
+  items: SearchResultItem[],
+  headings: SearchResultItem[],
+): Hit[] {
+  const hits = flat(items)
   const missing = new Map(
-    headings.filter((h) => h.type === 'heading').map((h) => [h.url, h]),
+    flat(headings)
+      .filter((h) => h.type === 'heading')
+      .map((h) => [h.url, h]),
   )
   for (const hit of hits) if (hit.type === 'heading') missing.delete(hit.url)
   return hits.flatMap((hit) => {
@@ -92,7 +98,7 @@ export function summarise(items: SearchResultItem[], query: string): Result[] {
   // By url, in the order the urls first appear.
   const rows = new Map<string, Result>()
   let page = { title: '', crumbs: [] as string[] }
-  for (const hit of items.flatMap((i) => (i.type === 'table' ? i.rows : [i]))) {
+  for (const hit of flat(items)) {
     const text = textOf(hit.hastContent)
     if (hit.type === 'page') {
       // The root of the tree is the site itself, which every page is under.
