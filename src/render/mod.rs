@@ -656,7 +656,14 @@ fn preload_layout_images_impl(layout: &serde_json::Value, global: &mut RenderCon
         // Through the cache rather than `ImageSource::from_bytes`: an SVG decoded
         // without one has nowhere to keep its rasters, so it re-rasterizes on
         // every render.
-        match global.cache.decode_image(&bytes, ImageCacheMode::Auto) {
+        let decoded = global.cache.decode_image(&bytes, ImageCacheMode::Auto);
+        // For a still bitmap that reads only the header, and broken pixels would
+        // panic the render that draws them. Decode them once here to find out.
+        let checked = match decoded {
+            Ok(ImageSource::Encoded(_)) => ImageSource::from_bytes(&bytes).and(decoded),
+            _ => decoded,
+        };
+        match checked {
             Ok(image) => {
                 global.image_failures.remove(src.as_str());
                 global.images.insert(src.into(), image);
@@ -1704,5 +1711,26 @@ mod tests {
 
             logs_assert(|lines: &[&str]| warned_once(lines, src, message));
         }
+    }
+
+    /// The header of a cut-off file is intact, so only decoding the pixels finds it.
+    #[test]
+    #[tracing_test::traced_test]
+    fn a_cut_off_image_file_warns_once() {
+        let mut png = std::io::Cursor::new(Vec::new());
+        image::RgbaImage::from_fn(64, 64, |x, y| {
+            image::Rgba([(x * y) as u8, (x * 4) as u8, (y * 4) as u8, 255])
+        })
+        .write_to(&mut png, image::ImageFormat::Png)
+        .unwrap();
+        let png = png.into_inner();
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("cut-off.png");
+        std::fs::write(&path, &png[..png.len() / 2]).unwrap();
+        let src = path.to_str().unwrap();
+
+        preload_unloadable_image_twice(src);
+
+        logs_assert(|lines: &[&str]| warned_once(lines, src, "could not decode image file"));
     }
 }
