@@ -28,4 +28,4 @@ proc-macro = true
 rstml = "=0.13.1"
 syn = { version = "=3.0.10", features = ["full"] }
 quote = "=1.0.47"
-proc-macro2 = "=1.0.109"
+proc-macro2 = "=1.0.112"
