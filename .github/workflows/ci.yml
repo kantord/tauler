@@ -141,6 +141,19 @@ jobs:
         run: rm -rf ~/.cargo/registry/src/*/tauler-*
       - name: Publish dry run
         run: cargo publish --workspace --dry-run
+      # The release workflow packs these beside each binary. Running it here means a dependency
+      # whose license text cannot be found fails its own pull request instead of a release.
+      - name: Check that third-party notices can be generated
+        run: |
+          set -euo pipefail
+          for crate in $(cargo metadata --no-deps --format-version 1 | jq -r '
+            .packages[] | select(.publish != []) | select(any(.targets[]; .kind[] == "bin")) | .name
+          '); do
+            for target in x86_64-unknown-linux-gnu aarch64-unknown-linux-gnu; do
+              echo "$crate $target"
+              scripts/third-party-notices.py "$target" "$crate" > /dev/null
+            done
+          done
 
   audit:
     name: Audit dependencies (cargo)
