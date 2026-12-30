@@ -86,7 +86,7 @@ pub const JSX_GLOBALS_JS: &str = concat!(
     globalThis.useDispatch = (bin, props) => {
         registerModule(bin, props ?? {});
         return new Proxy({}, {
-            get: (_, type) => (args) => ({
+            get: (_, type) => (args) => (__tauler_built = {
                 channel: bin,
                 event: { type: String(type), ...args }
             })
@@ -200,8 +200,28 @@ pub const JSX_GLOBALS_JS: &str = concat!(
     globalThis.__tauler_release_handler = () => { __tauler_captured = null; };
     // `id < 0` means the captured one, which outlives the tick it was registered in.
     // A handler may return one intent or several; downstream only ever sees an array.
-    globalThis.__tauler_intents = (out) =>
-        out == null ? null : (Array.isArray(out) ? out : [out]);
+    // Every handler's return passes through here, a control's `on_change` included, so
+    // this is where an Intent that was built and not returned is noticed.
+    globalThis.__tauler_intents = (out) => {
+        if (out === undefined && __tauler_built !== null) __tauler_warn_unreturned(__tauler_built);
+        // A control's own handler passes through here again after its `on_change` did.
+        __tauler_built = null;
+        return out == null ? null : (Array.isArray(out) ? out : [out]);
+    };
+    // The last Intent a Dispatch handle built in the handler or render now running.
+    globalThis.__tauler_built = null;
+    // The event types and Channels already warned about: a drag would repeat it per motion.
+    globalThis.__tauler_warned_unreturned = new Set();
+    globalThis.__tauler_warn_unreturned = ({ channel, event }) => {
+        const key = JSON.stringify([event.type, channel]);
+        if (__tauler_warned_unreturned.has(key)) return;
+        __tauler_warned_unreturned.add(key);
+        const message = `a handler built an event but returned nothing, so "${event.type}" was not sent to `
+            + `"${channel}": return it, or return [] if that was on purpose`;
+        // A page has no `warn`, and QuickJS has no `console`.
+        if (typeof warn === "function") warn(message);
+        else console.warn(message);
+    };
     // Rounding to a step is how a control keeps a drag to one message per distinct
     // value instead of one per pixel: a motion producing what was just sent is
     // skipped. `step` of 0 rounds nothing and only clears the float noise — binary
@@ -316,6 +336,8 @@ pub const JSX_GLOBALS_JS: &str = concat!(
     // (`desk.items.push(x)`) never passed through the Proxy, so each one handed out is
     // serialized and compared with what it was, and written to the host when it differs.
     globalThis.__tauler_state_flush = () => {
+        // An Intent a render built is not one the next handler forgot to return.
+        __tauler_built = null;
         const touched = __tauler_state_touched;
         for (let i = 0; i < touched.length; i++) {
             const rec = touched[i];
@@ -337,6 +359,8 @@ pub const JSX_GLOBALS_JS: &str = concat!(
     // moves its clock, so every mirror is refilled), and every nested value handed out
     // may hold half a change, so none is kept.
     globalThis.__tauler_state_abort = () => {
+        // What threw never reached `__tauler_intents`, which would have cleared this.
+        __tauler_built = null;
         const touched = __tauler_state_touched;
         for (let i = 0; i < touched.length; i++) {
             const rec = touched[i];

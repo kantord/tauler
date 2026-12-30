@@ -217,12 +217,7 @@ fn render_template_js_fn<'js>(
 /// touches nothing in the world, so ADR 0034's frame-budget reasoning for keeping `sh` out
 /// of the render runtime doesn't apply here either.
 ///
-/// Not currently called by any builtin global — `ConfigFile` has no `exitOne` to call it
-/// from (a dropped `<ConfigFile/>` currently has no hook that fires at all; see
-/// `globals.rs`'s comment on `ConfigFile` and `docs/units.md`'s exit-limit section). Kept
-/// as tested, working JS-to-`tracing::warn!` infrastructure for the next caller that needs
-/// it — e.g. the hand-edit-detection sidecar sketched for `ConfigFile` — rather than
-/// removed and rebuilt from scratch when one arrives.
+/// `__tauler_intents` calls it too, for a handler that built an Intent and did not return it.
 fn warn_js_fn(message: String) {
     tracing::warn!("{message}");
 }
@@ -4967,6 +4962,106 @@ export default () => (
         logs_assert(|lines: &[&str]| {
             logged_counts(lines, &[("drag-probe-first", 1), ("drag-probe-second", 1)])
         });
+    }
+
+    const FORGOTTEN_RETURN: &str = "built an event but returned nothing";
+
+    /// The event a handler builds is only sent if it is returned; forgetting is logged once.
+    #[test]
+    #[tracing_test::traced_test]
+    fn store_a_handler_that_forgets_to_return_its_event_is_logged_once() {
+        let e = store_evaluator(
+            r#"
+import { store } from "tauler"; import { Slider } from "@ui/slider";
+const desk = store({ clicks: 0 });
+export default () => {
+  const wm = useDispatch("probe-wm");
+  const audio = useDispatch("probe-audio");
+  return <div on_click={() => { desk.clicks += 1; wm.focus({ ws: 1 }); }}>
+    <Slider value={0} on_change={(v) => { audio.set_volume({ value: v }); }} />
+  </div>;
+};
+"#,
+        );
+        for _ in 0..2 {
+            let outcome = fire(&e, "on_click");
+            assert!(outcome.state_changed);
+            assert_eq!(outcome.intents, None);
+        }
+        assert_eq!(desk(&e), serde_json::json!({ "clicks": 2 }));
+
+        let slider = eval_again(&e).layout["children"][0]["on_drag"]["$handler"]
+            .as_i64()
+            .expect("the slider's handler id");
+        for _ in 0..2 {
+            e.capture_handler(slider);
+            for x in [1, 5, 9] {
+                let outcome = e.invoke_captured_handler_outcome(&serde_json::json!({
+                    "x": x, "y": 0, "press_x": 0, "press_y": 0,
+                    "width": 10, "height": 10, "buttons": 1
+                }));
+                assert_eq!(outcome.intents, None);
+            }
+            e.release_handler();
+        }
+
+        logs_assert(|lines: &[&str]| {
+            let warnings: Vec<_> = lines
+                .iter()
+                .copied()
+                .filter(|l| l.contains(FORGOTTEN_RETURN) && l.contains("WARN"))
+                .collect();
+            logged_counts(
+                &warnings,
+                &[
+                    (FORGOTTEN_RETURN, 2),
+                    ("focus", 1),
+                    ("probe-wm", 1),
+                    ("set_volume", 1),
+                    ("probe-audio", 1),
+                ],
+            )
+        });
+    }
+
+    /// Only an `undefined` return after building an event in that same call is a mistake.
+    #[test]
+    #[tracing_test::traced_test]
+    fn store_a_handler_that_means_what_it_returns_is_not_warned_about() {
+        let e = store_evaluator(
+            r#"
+import { store } from "tauler"; const desk = store({ clicks: 0 });
+export default () => {
+  const wm = useDispatch("probe-wm");
+  return <div
+    on_click={[wm.from_render()]}
+    on_write={() => { desk.clicks += 1; }}
+    on_return={() => wm.returned()}
+    on_empty={() => { wm.dropped(); return []; }}
+    on_null={() => { wm.dropped(); return null; }}
+    on_one_of_two={() => { const a = wm.a(); wm.b(); return a; }}
+    on_throw={() => { wm.thrown(); throw new Error("boom"); }}
+  />;
+};
+"#,
+        );
+        // One render for all of them, so nothing between two calls clears what the last left.
+        let layout = eval_again(&e).layout;
+        for prop in [
+            "on_write",
+            "on_return",
+            "on_empty",
+            "on_null",
+            "on_one_of_two",
+            "on_throw",
+            "on_write",
+        ] {
+            let id = layout[prop]["$handler"].as_i64().expect("a handler id");
+            e.invoke_handler_outcome(id, &serde_json::Value::Null);
+        }
+        assert_eq!(desk(&e), serde_json::json!({ "clicks": 2 }));
+
+        logs_assert(|lines: &[&str]| logged_counts(lines, &[(FORGOTTEN_RETURN, 0)]));
     }
 
     /// A nested value that a top-level write replaced is no longer the state, so a

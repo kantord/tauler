@@ -44,6 +44,8 @@ calls. The rule 0012 established was that a control must not be a second source 
 its own value, and a stateless mapper is not one. What 0012 rejected was `useState`, not
 arithmetic.
 
+> Amended [below](#amendment-a-handler-may-write-a-store): a handler is no longer pure.
+
 **Intents are still delivered verbatim.** The runtime does not rewrite what a handler
 produces; it delivers it. The difference is only that the handler produced it a moment ago
 rather than a tick ago. No placeholder syntax, no substitution pass, and a module still
@@ -85,3 +87,17 @@ no computation.
 **The escape hatch is general.** Anything that wants to compute intents from a pointer now
 can, without a runtime change: an XY pad, a colour field, a two-axis pan. That generality is
 the whole reason this was preferred over a mapping spec.
+
+## Amendment: a handler may write a Store
+
+Since ADR [0051](0051-a-layout-file-keeps-state-in-stores-and-rust-owns-them.md) a function
+may also write a Store, so "the function is pure" and "writes nothing" above no longer hold.
+Intents are still returned, not sent from inside the function. A handler that throws can
+therefore undo its writes and send nothing, and building an intent stays free of effects,
+which the array form needs because a render builds it on every Tick.
+
+A function that only writes a Store returns nothing, so a forgotten `return` looks the same
+as a handler with nothing to send. The two are told apart by whether the call built an
+intent: one that did and returned `undefined` logs a warning, once per event type and
+Channel. Returning `[]` or `null` says it was on purpose. A handler that returns some of the
+intents it built is not reported, because choosing between them is ordinary code.

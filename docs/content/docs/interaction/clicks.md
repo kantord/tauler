@@ -130,6 +130,18 @@ a clickable one beneath it.
 **Reach for the array unless you need the pointer or a store.** The array is data and
 cannot fail when the click happens.
 
+**Return the events a function builds.** An event that is built and not returned is not
+sent. A function that builds one and returns nothing logs a warning, once for each event name
+and program until the layout reloads. Return `[]` to send nothing on purpose:
+
+```jsx
+// Sends nothing, and logs a warning: the braces need a `return`.
+<div on_click={() => { audio.mute(); }}>mute</div>
+
+// Works.
+<div on_click={() => { desk.clicks += 1; return [audio.mute()]; }}>mute</div>
+```
+
 **Check `p.buttons` to act on one button.** Every mouse button runs `on_click`. See
 [React to the right button only](#react-to-the-right-button-only).
 
