@@ -132,6 +132,8 @@ tar = "=0.4.47"
 # Downloads d3 and linkedom on first use; blocking, HTTPS through rustls.
 ureq = "=3.6.0"
 libc = "=0.2.192"
+# Maps font files instead of copying them into memory (render/mod.rs).
+memmap2 = "=0.9.11"
 signal-hook = "=0.4.7"
 
 # Kept off other platforms: Wayland's build scripts need pkg-config and
