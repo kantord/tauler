@@ -4230,9 +4230,9 @@ dependencies = [
 
 [[package]]
 name = "optative-process-pool"
-version = "0.0.11"
+version = "0.0.12"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "6f7c4c673de93730739c543060615fb325fa7820c327aca302c7f4cfecb2da22"
+checksum = "f2b6cd7c64fd6196dc537891b03b8becfd3a603d758055b05216a6d9a8c1dbb5"
 dependencies = [
  "nix",
  "optative",
