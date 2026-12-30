@@ -222,7 +222,7 @@ depends on the backend:
 
 | backend | the name to give | the primary screen |
 |---|---|---|
-| X11 | the RandR output name, e.g. `"DP-2"` | the RandR primary; [Backends](/docs/backends/#run-on-x11) says what Tauler picks when there is none |
+| X11 | the RandR output name, e.g. `"DP-2"` | the RandR primary; [Backends](/docs/backends/#x11) says what Tauler picks when there is none |
 | Wayland | the compositor's screen name | the leftmost one |
 | macOS | `ctx.output` only; Tauler sees only the primary screen | the only one Tauler sees |
 
