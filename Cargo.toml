@@ -130,7 +130,7 @@ sha2 = "=0.11.3"
 flate2 = "=1.1.11"
 tar = "=0.4.47"
 # Downloads d3 and linkedom on first use; blocking, HTTPS through rustls.
-ureq = "=3.6.0"
+ureq = "=3.6.1"
 libc = "=0.2.192"
 # Maps font files instead of copying them into memory (render/mod.rs).
 memmap2 = "=0.9.11"
