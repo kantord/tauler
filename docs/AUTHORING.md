@@ -128,6 +128,14 @@ Opt in with `template: service`.
 
 **Checked:** the first three headings, and `Related` last.
 
+## Tutorials
+
+A page in `content/docs/tutorials/` builds one real thing that needs several features at
+once. It has no `template`. Open with what the reader ends up with, then build it in
+steps. Every step after the setup ends with something that runs. Link to the page that
+owns each feature instead of explaining it again. A page about a single feature is an
+article, not a tutorial.
+
 ## Vocabulary for dynamic data and interaction
 
 `CONTEXT.md` is the glossary. On user pages these are the only names:

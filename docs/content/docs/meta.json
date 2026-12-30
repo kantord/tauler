@@ -9,6 +9,8 @@
     "elements",
     "units",
     "layout",
+    "---Tutorials---",
+    "tutorials/workspace-tree",
     "---Dynamic data---",
     "data/index",
     "data/streams",
