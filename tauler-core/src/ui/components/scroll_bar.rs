@@ -88,14 +88,24 @@ pub(crate) fn clamp_scroll_top(scroll_top: f64, content_height: f64, viewport_he
 /// | `viewport_height` | the height of the visible window into it |
 /// | `on_change` | receives the `scroll_top` a drag has moved to, and returns the events to send |
 ///
+/// The example below reads `tauler-demo-scroll-bar`. On this page that is a few
+/// lines of JavaScript in the browser. You do not have it: pasted as it stands, the
+/// example does not move. In your layout, name your own service.
+///
 /// # JSX
 /// ```jsx
-/// <ScrollBar
-///   scroll_top={40}
-///   content_height={480}
-///   viewport_height={120}
-///   class="h-[120px]"
-/// />
+/// const dispatch = useDispatch("tauler-demo-scroll-bar");
+/// const top = useJSONStream("tauler-demo-scroll-bar") ?? 40;
+///
+/// return (
+///   <ScrollBar
+///     scroll_top={top}
+///     content_height={480}
+///     viewport_height={120}
+///     on_change={(v) => dispatch.set({ value: v })}
+///     class="h-[120px]"
+///   />
+/// );
 /// ```
 ///
 /// # Shadcn

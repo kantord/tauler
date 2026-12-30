@@ -324,17 +324,26 @@ how many whole turns you made.
 A movement that produces the events just sent sends nothing, so a coarser `step`
 sends fewer events. See [Send fewer events](/docs/interaction/drags/#send-fewer-events).
 
+The example below reads `tauler-demo-knobs`. On this page that is a few
+lines of JavaScript in the browser. You do not have it: pasted as it stands, the
+example does not move. In your layout, name your own service.
+
 #### Usage
 
 ```jsx
 import { Knob } from "@ui/knob";
 
-<div class="flex flex-row gap-[12px] items-center">
-  <Knob value={0} />
-  <Knob value={45} />
-  <Knob value={135} />
-  <Knob value={250} />
-</div>
+const dispatch = useDispatch("tauler-demo-knobs");
+const angles = useJSONStream("tauler-demo-knobs") ?? [0, 45, 135, 250];
+const turned = (i, angle) => angles.map((old, j) => (j === i ? angle : old));
+
+return (
+  <div class="flex flex-row gap-[12px] items-center">
+    {angles.map((angle, i) => (
+      <Knob value={angle} on_change={(v) => dispatch.set({ value: turned(i, v) })} />
+    ))}
+  </div>
+);
 ```
 
 ### ScrollArea
@@ -381,30 +390,40 @@ const [logs, dispatch] = useService("~/bin/my-log-service");
 </ScrollArea>
 ```
 
+The example below reads `tauler-demo-scroll-area`. On this page that is a few
+lines of JavaScript in the browser. You do not have it: pasted as it stands, the
+example does not move. In your layout, name your own service.
+
 #### Usage
 
 ```jsx
 import { ScrollArea } from "@ui/scroll-area";
 
-<ScrollArea
-  scroll_top={30}
-  content_height={150}
-  viewport_height={120}
-  class="h-[120px] w-[240px]"
->
-  <div class="flex flex-col text-[11px] text-foreground">
-    <span>line 1</span>
-    <span>line 2</span>
-    <span>line 3</span>
-    <span>line 4</span>
-    <span>line 5</span>
-    <span>line 6</span>
-    <span>line 7</span>
-    <span>line 8</span>
-    <span>line 9</span>
-    <span>line 10</span>
-  </div>
-</ScrollArea>
+const dispatch = useDispatch("tauler-demo-scroll-area");
+const top = useJSONStream("tauler-demo-scroll-area") ?? 30;
+
+return (
+  <ScrollArea
+    scroll_top={top}
+    content_height={150}
+    viewport_height={120}
+    on_change={(v) => dispatch.set({ value: v })}
+    class="h-[120px] w-[240px]"
+  >
+    <div class="flex flex-col text-[11px] text-foreground">
+      <span>line 1</span>
+      <span>line 2</span>
+      <span>line 3</span>
+      <span>line 4</span>
+      <span>line 5</span>
+      <span>line 6</span>
+      <span>line 7</span>
+      <span>line 8</span>
+      <span>line 9</span>
+      <span>line 10</span>
+    </div>
+  </ScrollArea>
+);
 ```
 
 ### ScrollBar
@@ -440,17 +459,27 @@ to send. Omit `on_change` and the scrollbar still renders, as a static indicator
 | `viewport_height` | the height of the visible window into it |
 | `on_change` | receives the `scroll_top` a drag has moved to, and returns the events to send |
 
+The example below reads `tauler-demo-scroll-bar`. On this page that is a few
+lines of JavaScript in the browser. You do not have it: pasted as it stands, the
+example does not move. In your layout, name your own service.
+
 #### Usage
 
 ```jsx
 import { ScrollBar } from "@ui/scroll-bar";
 
-<ScrollBar
-  scroll_top={40}
-  content_height={480}
-  viewport_height={120}
-  class="h-[120px]"
-/>
+const dispatch = useDispatch("tauler-demo-scroll-bar");
+const top = useJSONStream("tauler-demo-scroll-bar") ?? 40;
+
+return (
+  <ScrollBar
+    scroll_top={top}
+    content_height={480}
+    viewport_height={120}
+    on_change={(v) => dispatch.set({ value: v })}
+    class="h-[120px]"
+  />
+);
 ```
 
 ### Slider

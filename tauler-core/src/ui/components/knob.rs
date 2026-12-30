@@ -93,14 +93,23 @@ fn needle(degrees: f64) -> Node {
 /// A movement that produces the events just sent sends nothing, so a coarser `step`
 /// sends fewer events. See [Send fewer events](/docs/interaction/drags/#send-fewer-events).
 ///
+/// The example below reads `tauler-demo-knobs`. On this page that is a few
+/// lines of JavaScript in the browser. You do not have it: pasted as it stands, the
+/// example does not move. In your layout, name your own service.
+///
 /// # JSX
 /// ```jsx
-/// <div class="flex flex-row gap-[12px] items-center">
-///   <Knob value={0} />
-///   <Knob value={45} />
-///   <Knob value={135} />
-///   <Knob value={250} />
-/// </div>
+/// const dispatch = useDispatch("tauler-demo-knobs");
+/// const angles = useJSONStream("tauler-demo-knobs") ?? [0, 45, 135, 250];
+/// const turned = (i, angle) => angles.map((old, j) => (j === i ? angle : old));
+///
+/// return (
+///   <div class="flex flex-row gap-[12px] items-center">
+///     {angles.map((angle, i) => (
+///       <Knob value={angle} on_change={(v) => dispatch.set({ value: turned(i, v) })} />
+///     ))}
+///   </div>
+/// );
 /// ```
 #[component("@ui/knob")]
 pub fn knob(value: f64, on_drag: Option<Value>, class: Option<String>) -> Node {

@@ -82,6 +82,11 @@ pub enum DomError {
     NotADomSurface(String),
     #[error("a layout tree may hold only one <dom> node")]
     MultipleDomSurfaces,
+    // The two `LayoutError`s of the same names, in the same words.
+    #[error("inline <svg> is not supported — put the SVG in a data URI on an <img src>")]
+    InlineSvg,
+    #[error("<img> needs a non-empty src")]
+    MissingImageSrc,
 }
 
 /// What a web render hands back.
@@ -91,8 +96,21 @@ pub enum DomError {
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(tag = "kind", rename_all = "lowercase")]
 pub enum Output {
-    /// Markup for a single Mount node, and the handlers the page binds to it.
-    Dom { dom: String, handlers: Vec<Binding> },
+    /// Markup for a single Mount node, the handlers the page binds to it, and every
+    /// `style` declaration in it as `[property, value]`, for the page to check: only the
+    /// browser knows which values it takes.
+    Dom {
+        dom: String,
+        handlers: Vec<Binding>,
+        styles: Vec<(String, String)>,
+    },
+}
+
+/// What the walk collects beside the markup.
+#[derive(Default)]
+struct Found {
+    handlers: Vec<Binding>,
+    styles: Vec<(String, String)>,
 }
 
 /// One element's handlers, under the `data-tauler-path` it was written with.
@@ -119,9 +137,13 @@ pub fn render_output(root: &Value) -> Result<Output, DomError> {
     if tag != "dom" {
         return Err(DomError::NotADomSurface(tag.to_string()));
     }
-    let mut handlers = Vec::new();
-    let dom = render_children_of(node, &mut handlers)?;
-    Ok(Output::Dom { dom, handlers })
+    let mut found = Found::default();
+    let dom = render_children_of(node, &mut found)?;
+    Ok(Output::Dom {
+        dom,
+        handlers: found.handlers,
+        styles: found.styles,
+    })
 }
 
 /// The `<dom>` node inside `root`, or `root` itself when it is already one.
@@ -149,18 +171,18 @@ fn unwrap_root(root: &Value) -> Result<&Value, DomError> {
 ///
 /// Paths are numbered as `layout::html::build_tree` numbers them, so a path means the same
 /// node in both renderers: a lone child is the root and has an empty path.
-fn render_children_of(node: &Value, handlers: &mut Vec<Binding>) -> Result<String, DomError> {
+fn render_children_of(node: &Value, found: &mut Found) -> Result<String, DomError> {
     let kids: Vec<&Value> = children_of(node).collect();
     let mut out = String::new();
     let mut path = Vec::new();
 
     if kids.len() == 1 {
-        write_node(kids[0], 0, &mut path, &mut out, handlers)?;
+        write_node(kids[0], 0, &mut path, &mut out, found)?;
         return Ok(out);
     }
     let mut emitted = 0usize;
     for kid in kids {
-        write_sibling(kid, 0, &mut emitted, &mut path, &mut out, handlers)?;
+        write_sibling(kid, 0, &mut emitted, &mut path, &mut out, found)?;
     }
     Ok(out)
 }
@@ -184,17 +206,17 @@ fn write_sibling(
     emitted: &mut usize,
     path: &mut Vec<usize>,
     out: &mut String,
-    handlers: &mut Vec<Binding>,
+    found: &mut Found,
 ) -> Result<(), DomError> {
     if let Value::Array(items) = value {
         for item in items {
-            write_sibling(item, depth, emitted, path, out, handlers)?;
+            write_sibling(item, depth, emitted, path, out, found)?;
         }
         return Ok(());
     }
     let before = out.len();
     path.push(*emitted);
-    let result = write_node(value, depth, path, out, handlers);
+    let result = write_node(value, depth, path, out, found);
     path.pop();
     result?;
     if out.len() != before {
@@ -208,7 +230,7 @@ fn write_node(
     depth: usize,
     path: &mut Vec<usize>,
     out: &mut String,
-    handlers: &mut Vec<Binding>,
+    found: &mut Found,
 ) -> Result<(), DomError> {
     match value {
         // A bare value in the tree is a text node, and the only thing that makes one.
@@ -226,11 +248,11 @@ fn write_node(
         Value::Array(items) => {
             let mut emitted = 0usize;
             for item in items {
-                write_sibling(item, depth, &mut emitted, path, out, handlers)?;
+                write_sibling(item, depth, &mut emitted, path, out, found)?;
             }
             Ok(())
         }
-        Value::Object(_) => write_element(value, depth, path, out, handlers),
+        Value::Object(_) => write_element(value, depth, path, out, found),
     }
 }
 
@@ -239,7 +261,7 @@ fn write_element(
     depth: usize,
     path: &mut Vec<usize>,
     out: &mut String,
-    handlers: &mut Vec<Binding>,
+    found: &mut Found,
 ) -> Result<(), DomError> {
     if depth >= MAX_DEPTH {
         return Err(DomError::MaxDepthExceeded(MAX_DEPTH));
@@ -252,8 +274,16 @@ fn write_element(
         return Ok(());
     }
 
+    if tag == "svg" {
+        return Err(DomError::InlineSvg);
+    }
+    let src = value.get("src").and_then(Value::as_str).unwrap_or("");
+    if tag == "img" && src.trim().is_empty() {
+        return Err(DomError::MissingImageSrc);
+    }
+
     let _ = write!(out, "<{tag}");
-    write_attributes(value, path, out, handlers);
+    write_attributes(value, path, out, found);
     out.push('>');
 
     if VOID_TAGS.contains(&tag) {
@@ -262,13 +292,13 @@ fn write_element(
 
     let mut emitted = 0usize;
     for kid in children_of(value) {
-        write_sibling(kid, depth + 1, &mut emitted, path, out, handlers)?;
+        write_sibling(kid, depth + 1, &mut emitted, path, out, found)?;
     }
     let _ = write!(out, "</{tag}>");
     Ok(())
 }
 
-fn write_attributes(value: &Value, path: &[usize], out: &mut String, handlers: &mut Vec<Binding>) {
+fn write_attributes(value: &Value, path: &[usize], out: &mut String, found: &mut Found) {
     for name in ATTRIBUTES {
         if let Some(v) = value.get(name).and_then(Value::as_str) {
             if name == "src" && v.starts_with(TAULER_SCHEME) {
@@ -292,7 +322,7 @@ fn write_attributes(value: &Value, path: &[usize], out: &mut String, handlers: &
         }
     }
     if let Some(Value::Object(style)) = value.get("style") {
-        let css = style_to_css(style);
+        let css = style_to_css(style, &mut found.styles);
         if !css.is_empty() {
             out.push_str(" style=\"");
             escape_attribute(&css, out);
@@ -311,7 +341,7 @@ fn write_attributes(value: &Value, path: &[usize], out: &mut String, handlers: &
         (Some(_), Some(_)) => "click drag",
     };
     let _ = write!(out, " data-tauler-on=\"{kinds}\"");
-    handlers.push(Binding {
+    found.handlers.push(Binding {
         path: format_path(path),
         on_click,
         on_drag,
@@ -325,8 +355,12 @@ fn format_path(path: &[usize]) -> String {
         .join(".")
 }
 
-/// A style object as a CSS declaration list. Keys arrive camelCased and leave kebab-cased.
-fn style_to_css(style: &serde_json::Map<String, Value>) -> String {
+/// A style object as a CSS declaration list, each also pushed onto `declarations`. Keys
+/// arrive camelCased and leave kebab-cased.
+fn style_to_css(
+    style: &serde_json::Map<String, Value>,
+    declarations: &mut Vec<(String, String)>,
+) -> String {
     let mut out = String::new();
     for (key, value) in style {
         let property = kebab_case(key);
@@ -337,6 +371,7 @@ fn style_to_css(style: &serde_json::Map<String, Value>) -> String {
             out.push(' ');
         }
         let _ = write!(out, "{property}: {rendered};");
+        declarations.push((property, rendered));
     }
     out
 }
@@ -432,7 +467,7 @@ mod tests {
             "type": "div",
             "children": ["", true, { "type": "style" }, button(1), button(2)],
         }]));
-        let Ok(Output::Dom { dom, handlers }) = render_output(&tree) else {
+        let Ok(Output::Dom { dom, handlers, .. }) = render_output(&tree) else {
             panic!("renders");
         };
         let bound: Vec<_> = handlers.iter().map(|b| b.path.as_str()).collect();
@@ -651,6 +686,33 @@ mod tests {
         assert_eq!(render_output(&tree), Err(DomError::MultipleDomSurfaces));
     }
 
+    /// The desktop refuses it with the same words (`LayoutError::InlineSvg`).
+    #[test]
+    fn an_inline_svg_is_an_error() {
+        let tree = dom(json!([{ "type": "div", "children": [{ "type": "svg" }] }]));
+        assert_eq!(
+            render_output(&tree).map_err(|e| e.to_string()),
+            Err(
+                "inline <svg> is not supported — put the SVG in a data URI on an <img src>"
+                    .to_string()
+            )
+        );
+    }
+
+    /// The desktop refuses it with the same words (`LayoutError::MissingImageSrc`).
+    #[test]
+    fn an_img_without_a_src_is_an_error() {
+        for img in [
+            json!({ "type": "img" }),
+            json!({ "type": "img", "src": "  " }),
+        ] {
+            assert_eq!(
+                render_output(&dom(json!([img]))).map_err(|e| e.to_string()),
+                Err("<img> needs a non-empty src".to_string())
+            );
+        }
+    }
+
     /// The envelope names its own shape, so glue that meets a kind it does not know can
     /// say so rather than reaching for a field that is not there.
     #[test]
@@ -658,10 +720,11 @@ mod tests {
         let out = Output::Dom {
             dom: "<div></div>".to_string(),
             handlers: Vec::new(),
+            styles: vec![("width".to_string(), "1px".to_string())],
         };
         assert_eq!(
             serde_json::to_value(&out).unwrap(),
-            json!({ "kind": "dom", "dom": "<div></div>", "handlers": [] })
+            json!({ "kind": "dom", "dom": "<div></div>", "handlers": [], "styles": [["width", "1px"]] })
         );
     }
 }

@@ -34,7 +34,7 @@ with i3.
 `<WindowPlacement class="Chromium" workspace={1} />`, declares one **Item**: one thing that
 should be true, with one desired value. Items draw nothing.
 
-`unit()` is native-only. Nothing on this page applies to a browser-hosted layout.
+`unit()` is native-only. A browser preview accepts it, but never runs it.
 
 ## Define the four parts
 

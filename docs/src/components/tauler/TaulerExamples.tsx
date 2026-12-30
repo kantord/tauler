@@ -33,21 +33,24 @@ export function TaulerExamples() {
           await load('/tauler/runtime.js')
         await boot('/tauler/tauler_web_bg.wasm')
 
-        // A Service, implemented in the page instead of as a subprocess.
-        //
-        // It is what makes the Slider example on this page work, and it is
-        // the whole demonstration: the layout file says
-        // `useDispatch("tauler-demo-volume")` and
-        // `useStringStream("tauler-demo-volume")` and cannot tell whether the
-        // other end is a process, a worker, an SSH connection or these four
-        // lines. A Transport is whatever fills the map and takes the intents.
-        registerTransport(
+        // Services, implemented in the page instead of as subprocesses: each
+        // prints back the value it is sent. They are what makes the control
+        // examples on this page move. The layout files cannot tell whether
+        // the other end is a process, a worker, an SSH connection or these
+        // few lines.
+        for (const bin of [
           'tauler-demo-volume',
-          (event: { type?: string; value?: unknown } | null) => {
-            if (event?.type === 'set')
-              setStreamValue('tauler-demo-volume', null, event.value)
-          },
-        )
+          'tauler-demo-knobs',
+          'tauler-demo-scroll-area',
+          'tauler-demo-scroll-bar',
+        ])
+          registerTransport(
+            bin,
+            (event: { type?: string; value?: unknown } | null) => {
+              if (event?.type === 'set')
+                setStreamValue(bin, null, JSON.stringify(event.value))
+            },
+          )
 
         for (const el of mounts) {
           const name = el.dataset.taulerExample
