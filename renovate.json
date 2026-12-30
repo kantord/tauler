@@ -32,7 +32,7 @@
     {
       "description": "`rust-version` in Cargo.toml and the Rust version in README.md are two more copies of the toolchain version that the workflow pins and the Dockerfile carry; no built-in manager reads them, so they would drift. Each is annotated with a `renovate: datasource=... depName=...` comment, which names the same dependency (rust, rust-version datasource) as the workflow pins, so the rule below groups them into one PR.",
       "customType": "regex",
-      "managerFilePatterns": ["/^Cargo\\.toml$/", "/^README\\.md$/"],
+      "managerFilePatterns": ["/^Cargo\\.toml$/", "/^tauler-type-check/Cargo\\.toml$/", "/^README\\.md$/"],
       "matchStrings": [
         "renovate: datasource=(?<datasource>\\S+) depName=(?<depName>\\S+)(?: -->)?\\n(?:rust-version = \"|- Rust )(?<currentValue>\\d+\\.\\d+\\.\\d+)"
       ]

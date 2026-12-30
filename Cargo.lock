@@ -4216,9 +4216,9 @@ checksum = "7c87def4c32ab89d880effc9e097653c8da5d6ef28e6b539d313baaacfbafcbe"
 
 [[package]]
 name = "optative"
-version = "0.1.4"
+version = "0.1.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3a0c7592e335df1637396191d7273e81c9fe65c8e9892d4b109b45308034fc6e"
+checksum = "b33c975c573698e5285d3df93e2e23a81047836e1c47c834ce6f75a113fa5178"
 dependencies = [
  "serde",
  "serde_json",
@@ -4226,20 +4226,20 @@ dependencies = [
 
 [[package]]
 name = "optative-derive"
-version = "0.0.4"
+version = "0.0.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "2bc4bb1a5c0b0076a909c905575293c2541c75e377d3776453cd8328976819c6"
+checksum = "f8e3f25f1610650d58c8b45c28dd263614f4fad4280ad5855dcdb912b649dc8e"
 dependencies = [
  "proc-macro2",
  "quote",
- "syn 2.0.119",
+ "syn 3.0.11",
 ]
 
 [[package]]
 name = "optative-process-pool"
-version = "0.0.12"
+version = "0.0.13"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f2b6cd7c64fd6196dc537891b03b8becfd3a603d758055b05216a6d9a8c1dbb5"
+checksum = "50da9f7dcd0290190826bbcbaf45be2f55155a87ee42673d72a8c6f39ada7b41"
 dependencies = [
  "nix",
  "optative",
@@ -4253,9 +4253,9 @@ dependencies = [
 
 [[package]]
 name = "optative-script"
-version = "0.0.15"
+version = "0.0.16"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "41cbc53c286730dc759eda4bc49ef3c3fcec0b6dcb702fc7cf7f2f33372ed99a"
+checksum = "0aa3d1fb11041f963b7617aeee4b87c3414f8e1a72da4ea6f26bce479eecd93c"
 dependencies = [
  "optative",
  "oxc_allocator",
@@ -4267,6 +4267,7 @@ dependencies = [
  "oxc_transformer",
  "rquickjs",
  "serde",
+ "serde_json",
  "sha2 0.11.3",
  "thiserror 2.0.24",
 ]

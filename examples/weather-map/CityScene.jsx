@@ -115,11 +115,11 @@ function offscreen(points, width, height) {
 function toRgb(color) {
   const m = /^oklch\(\s*([\d.]+)(%?)\s+([\d.]+)\s+([\d.]+)(?:deg)?\s*(?:\/\s*([\d.]+)(%?))?\s*\)$/i.exec(color ?? "");
   if (!m) return color;
-  const L = m[2] ? m[1] / 100 : +m[1];
+  const L = m[2] ? Number(m[1]) / 100 : Number(m[1]);
   // Not `h`: that name is the JSX factory in a layout file (`h(type, props)`).
-  const hue = (m[4] * Math.PI) / 180;
-  const a = m[3] * Math.cos(hue);
-  const b = m[3] * Math.sin(hue);
+  const hue = (Number(m[4]) * Math.PI) / 180;
+  const a = Number(m[3]) * Math.cos(hue);
+  const b = Number(m[3]) * Math.sin(hue);
   // OKLab → linear sRGB → sRGB (Björn Ottosson's published matrices)
   const l = (L + 0.3963377774 * a + 0.2158037573 * b) ** 3;
   const mm = (L - 0.1055613458 * a - 0.0638541728 * b) ** 3;

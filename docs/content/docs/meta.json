@@ -35,6 +35,7 @@
     "backends",
     "macos",
     "---Developing with Tauler---",
+    "develop/type-checking",
     "develop/screenshots",
     "develop/config-generation",
     "develop/taulerbox"

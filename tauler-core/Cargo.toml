@@ -32,7 +32,7 @@ tauler-ui-macro = { path = "../tauler-ui-macro", version = "0.1.18" }
 # The Unit reconciler's diff core (units_reconcile.rs): pure, no QuickJS, so it
 # belongs here rather than behind the `quickjs` feature — a browser Unit needs
 # the same diffing native Units get (ADR 0037).
-optative = "=0.1.4"
+optative = "=0.1.5"
 # CSS Color 4 parsing, for the contrast check on theme pairs. Pure Rust (it is already in the
 # graph via takumi).
 # Verified: `cargo check -p tauler-core --target wasm32-unknown-unknown` passes with it.
@@ -43,7 +43,7 @@ color = "=0.3.3"
 # wasm32-unknown-unknown sysroot for it (ADR 0025).
 rquickjs = { version = "=0.15.0", features = ["loader"], optional = true }
 rquickjs-serde = { version = "=0.9.0", optional = true }
-optative-script = { version = "=0.0.15", optional = true }
+optative-script = { version = "=0.0.16", optional = true }
 # The Store compile pass (`tauler-core/src/store_pass.rs`, issue #271): enabled by `tauler` and by
 # `tauler-docgen`, never by the web build. The same versions `optative-script` already
 # resolves, so nothing new is downloaded or compiled; bump only in lockstep with it.

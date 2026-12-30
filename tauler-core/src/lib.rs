@@ -16,6 +16,7 @@
 
 pub mod dom;
 pub mod flatten;
+pub mod frontmatter;
 pub mod globals;
 pub mod local_store;
 pub mod preview;

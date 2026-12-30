@@ -121,7 +121,7 @@ globalThis.Compartment = ({ name, image, home }) => {
   });
 };
 
-const TaulerboxVerifyCompartment = Compartment({
+const TaulerboxVerifyCompartment = globalThis.Compartment({
   name: "taulerbox-verify-582",
   // Built by `just taulerbox-image` and loaded into msb's local cache —
   // sway + wayvnc are already installed in it, see `taulerbox/Dockerfile`.

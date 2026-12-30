@@ -31,6 +31,7 @@ export function toRgb(color) {
   return `rgb(${r},${g},${bl})`;
 }
 
+/** @returns {Record<string, any>} every token of the theme, and the colours derived from them */
 export function chartTheme(theme) {
   const c = Object.fromEntries(Object.entries(theme.colors).map(([k, v]) => [k, toRgb(v)]));
   const mix = (a, b, t) => d3.interpolateRgb(a, b)(t);
