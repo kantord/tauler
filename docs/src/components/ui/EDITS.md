@@ -12,6 +12,9 @@ Upstream is shadcn's `base-lyra` style on Base UI. To see the divergence, run
 add what a real diff showed was missing. Upstream imports `cn` from the `cn` package. Both files import it
 from `@/lib/utils`, and the files are formatted with oxfmt (single quotes, trailing commas), so a raw diff is noisy.
 
+Each copied file starts with shadcn/ui's MIT notice, because the license asks for it in every copy.
+`check-ui-log.mjs` fails if it is missing. `shadcn add` does not write it, so a new component needs it added.
+
 `icon.tsx` is the site's own component, not shadcn's, and is not logged.
 
 ## button.tsx
