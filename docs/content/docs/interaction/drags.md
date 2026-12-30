@@ -113,8 +113,9 @@ made it.
 every position, and a slow program gets fewer positions. See
 [the dispatch Behaviour](/docs/data/dispatch/#behaviour) for the timing.
 
-**Do not count on movement outside X11.** Dragging works on X11 only for now. On Wayland
-and macOS no movement is reported, so each control does less:
+**Do not count on movement outside X11.** On a desktop, dragging works on X11 only for
+now, although the live examples on this site drag in any browser. On Wayland and macOS no
+movement is reported, so each control does less:
 
 | control | on Wayland and macOS |
 |---|---|
