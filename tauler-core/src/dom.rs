@@ -55,7 +55,7 @@ const UNITLESS_PROPERTIES: [&str; 9] = [
 ];
 
 /// Props written through as HTML attributes, under the same name.
-const ATTRIBUTES: [&str; 6] = ["id", "class", "src", "alt", "title", "role"];
+const ATTRIBUTES: [&str; 7] = ["id", "class", "src", "alt", "title", "role", "aria-label"];
 
 /// Props written through only when numeric, as HTML's own presentational attributes.
 const NUMERIC_ATTRIBUTES: [&str; 2] = ["width", "height"];
@@ -91,8 +91,19 @@ pub enum DomError {
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(tag = "kind", rename_all = "lowercase")]
 pub enum Output {
-    /// Markup for a single Mount node.
-    Dom { dom: String },
+    /// Markup for a single Mount node, and the handlers the page binds to it.
+    Dom { dom: String, handlers: Vec<Binding> },
+}
+
+/// One element's handlers, under the `data-tauler-path` it was written with.
+///
+/// Recorded during the walk, as `layout::html::Binding` is: only the walk knows which
+/// children produced an element, so nothing else can count paths the same way (ADR 0018).
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Binding {
+    pub path: String,
+    pub on_click: Option<Value>,
+    pub on_drag: Option<Value>,
 }
 
 /// Render an evaluated layout tree whose root is a `<dom>` shell node.
@@ -108,9 +119,9 @@ pub fn render_output(root: &Value) -> Result<Output, DomError> {
     if tag != "dom" {
         return Err(DomError::NotADomSurface(tag.to_string()));
     }
-    Ok(Output::Dom {
-        dom: render_children_of(node)?,
-    })
+    let mut handlers = Vec::new();
+    let dom = render_children_of(node, &mut handlers)?;
+    Ok(Output::Dom { dom, handlers })
 }
 
 /// The `<dom>` node inside `root`, or `root` itself when it is already one.
@@ -138,18 +149,18 @@ fn unwrap_root(root: &Value) -> Result<&Value, DomError> {
 ///
 /// Paths are numbered as `layout::html::build_tree` numbers them, so a path means the same
 /// node in both renderers: a lone child is the root and has an empty path.
-fn render_children_of(node: &Value) -> Result<String, DomError> {
+fn render_children_of(node: &Value, handlers: &mut Vec<Binding>) -> Result<String, DomError> {
     let kids: Vec<&Value> = children_of(node).collect();
     let mut out = String::new();
     let mut path = Vec::new();
 
     if kids.len() == 1 {
-        write_node(kids[0], 0, &mut path, &mut out)?;
+        write_node(kids[0], 0, &mut path, &mut out, handlers)?;
         return Ok(out);
     }
     let mut emitted = 0usize;
     for kid in kids {
-        write_sibling(kid, 0, &mut emitted, &mut path, &mut out)?;
+        write_sibling(kid, 0, &mut emitted, &mut path, &mut out, handlers)?;
     }
     Ok(out)
 }
@@ -173,16 +184,17 @@ fn write_sibling(
     emitted: &mut usize,
     path: &mut Vec<usize>,
     out: &mut String,
+    handlers: &mut Vec<Binding>,
 ) -> Result<(), DomError> {
     if let Value::Array(items) = value {
         for item in items {
-            write_sibling(item, depth, emitted, path, out)?;
+            write_sibling(item, depth, emitted, path, out, handlers)?;
         }
         return Ok(());
     }
     let before = out.len();
     path.push(*emitted);
-    let result = write_node(value, depth, path, out);
+    let result = write_node(value, depth, path, out, handlers);
     path.pop();
     result?;
     if out.len() != before {
@@ -196,6 +208,7 @@ fn write_node(
     depth: usize,
     path: &mut Vec<usize>,
     out: &mut String,
+    handlers: &mut Vec<Binding>,
 ) -> Result<(), DomError> {
     match value {
         // A bare value in the tree is a text node, and the only thing that makes one.
@@ -213,11 +226,11 @@ fn write_node(
         Value::Array(items) => {
             let mut emitted = 0usize;
             for item in items {
-                write_sibling(item, depth, &mut emitted, path, out)?;
+                write_sibling(item, depth, &mut emitted, path, out, handlers)?;
             }
             Ok(())
         }
-        Value::Object(_) => write_element(value, depth, path, out),
+        Value::Object(_) => write_element(value, depth, path, out, handlers),
     }
 }
 
@@ -226,6 +239,7 @@ fn write_element(
     depth: usize,
     path: &mut Vec<usize>,
     out: &mut String,
+    handlers: &mut Vec<Binding>,
 ) -> Result<(), DomError> {
     if depth >= MAX_DEPTH {
         return Err(DomError::MaxDepthExceeded(MAX_DEPTH));
@@ -239,7 +253,7 @@ fn write_element(
     }
 
     let _ = write!(out, "<{tag}");
-    write_attributes(value, path, out);
+    write_attributes(value, path, out, handlers);
     out.push('>');
 
     if VOID_TAGS.contains(&tag) {
@@ -248,13 +262,13 @@ fn write_element(
 
     let mut emitted = 0usize;
     for kid in children_of(value) {
-        write_sibling(kid, depth + 1, &mut emitted, path, out)?;
+        write_sibling(kid, depth + 1, &mut emitted, path, out, handlers)?;
     }
     let _ = write!(out, "</{tag}>");
     Ok(())
 }
 
-fn write_attributes(value: &Value, path: &[usize], out: &mut String) {
+fn write_attributes(value: &Value, path: &[usize], out: &mut String, handlers: &mut Vec<Binding>) {
     for name in ATTRIBUTES {
         if let Some(v) = value.get(name).and_then(Value::as_str) {
             if name == "src" && v.starts_with(TAULER_SCHEME) {
@@ -288,16 +302,20 @@ fn write_attributes(value: &Value, path: &[usize], out: &mut String) {
 
     let _ = write!(out, " data-tauler-path=\"{}\"", format_path(path));
 
-    let mut handlers: Vec<&str> = Vec::new();
-    if value.get("on_click").is_some_and(|v| !v.is_null()) {
-        handlers.push("click");
-    }
-    if value.get("on_drag").is_some_and(|v| !v.is_null()) {
-        handlers.push("drag");
-    }
-    if !handlers.is_empty() {
-        let _ = write!(out, " data-tauler-on=\"{}\"", handlers.join(" "));
-    }
+    let handler = |prop: &str| value.get(prop).filter(|v| !v.is_null()).cloned();
+    let (on_click, on_drag) = (handler("on_click"), handler("on_drag"));
+    let kinds = match (&on_click, &on_drag) {
+        (None, None) => return,
+        (Some(_), None) => "click",
+        (None, Some(_)) => "drag",
+        (Some(_), Some(_)) => "click drag",
+    };
+    let _ = write!(out, " data-tauler-on=\"{kinds}\"");
+    handlers.push(Binding {
+        path: format_path(path),
+        on_click,
+        on_drag,
+    });
 }
 
 fn format_path(path: &[usize]) -> String {
@@ -395,7 +413,7 @@ mod tests {
 
     fn render(children: Value) -> String {
         match render_output(&dom(children)).expect("renders") {
-            Output::Dom { dom } => dom,
+            Output::Dom { dom, .. } => dom,
         }
     }
 
@@ -405,6 +423,31 @@ mod tests {
             render(json!([{ "type": "div" }])),
             r#"<div data-tauler-path=""></div>"#
         );
+    }
+
+    #[test]
+    fn a_handler_is_bound_to_the_path_its_element_was_written_with() {
+        let button = |id: i64| json!({ "type": "div", "on_click": { "$handler": id } });
+        let tree = dom(json!([{
+            "type": "div",
+            "children": ["", true, { "type": "style" }, button(1), button(2)],
+        }]));
+        let Ok(Output::Dom { dom, handlers }) = render_output(&tree) else {
+            panic!("renders");
+        };
+        let bound: Vec<_> = handlers.iter().map(|b| b.path.as_str()).collect();
+        assert_eq!(bound, ["0", "1"]);
+        assert_eq!(handlers[1].on_click, Some(json!({ "$handler": 2 })));
+        for path in bound {
+            let tag = format!(r#"<div data-tauler-path="{path}" data-tauler-on="click">"#);
+            assert!(dom.contains(&tag), "no {tag} in {dom}");
+        }
+    }
+
+    #[test]
+    fn an_aria_label_is_written_through() {
+        let html = render(json!([{ "type": "div", "role": "button", "aria-label": "Mute" }]));
+        assert!(html.contains(r#"aria-label="Mute""#), "got {html}");
     }
 
     #[test]
@@ -614,10 +657,11 @@ mod tests {
     fn the_output_serialises_with_its_kind() {
         let out = Output::Dom {
             dom: "<div></div>".to_string(),
+            handlers: Vec::new(),
         };
         assert_eq!(
             serde_json::to_value(&out).unwrap(),
-            json!({ "kind": "dom", "dom": "<div></div>" })
+            json!({ "kind": "dom", "dom": "<div></div>", "handlers": [] })
         );
     }
 }

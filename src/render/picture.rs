@@ -399,7 +399,7 @@ mod tests {
             "type": "dom",
             "children": [{ "type": "img", "src": format!("{PICTURE_SRC_PREFIX}cpu/1") }]
         });
-        let tauler_core::dom::Output::Dom { dom } =
+        let tauler_core::dom::Output::Dom { dom, .. } =
             tauler_core::dom::render_output(&root).expect("render the page");
         assert!(dom.contains(r#"data-tauler-picture="cpu/1""#), "got {dom}");
     }
