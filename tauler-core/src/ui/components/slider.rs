@@ -166,6 +166,10 @@ pub const SLIDER_SHIM_JS: &str = r#"
     };
 "#;
 
+/// The props the shim reads, as TypeScript. Kept in step with it by a test in
+/// `crate::typescript`.
+pub const SLIDER_SHIM_PROPS: &str = "value?: number; min?: number; max?: number; step?: number; on_change?: (value: number) => TaulerEvents; class?: string | null";
+
 /// Puts both halves in place: the Rust renderer under `__ui_slider`, and the shim
 /// that `@ui/slider` actually exports.
 #[cfg(feature = "quickjs")]

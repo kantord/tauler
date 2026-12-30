@@ -1,4 +1,5 @@
 use super::{Table, TableProps, TableRow, TableRowProps};
+use crate::typescript::{Prop, TypeScript};
 use crate::ui::{component, rsx, Node, UiComponent};
 use serde::Deserialize;
 
@@ -8,6 +9,17 @@ pub struct ColumnDef {
     pub key: String,
     pub label: String,
     pub width: Option<u32>,
+}
+
+impl TypeScript for ColumnDef {
+    fn name() -> String {
+        let fields = [
+            Prop::new::<String>("key"),
+            Prop::new::<String>("label"),
+            Prop::new::<Option<u32>>("width"),
+        ];
+        format!("{{ {} }}", fields.map(|f| f.to_string()).join("; "))
+    }
 }
 
 fn header_row(columns: &[ColumnDef]) -> Node {

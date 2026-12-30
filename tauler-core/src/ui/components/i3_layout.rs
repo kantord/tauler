@@ -44,6 +44,14 @@ pub struct PanelDecl {
     pub children: Vec<serde_json::Value>,
 }
 
+/// Never published: a layout file reaches this through the `I3Layout` global, which is
+/// declared by hand. `#[component]` asks for a type all the same.
+impl crate::typescript::TypeScript for PanelDecl {
+    fn name() -> String {
+        "any".to_string()
+    }
+}
+
 /// How much each edge gave up, in logical pixels.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct Gaps {
