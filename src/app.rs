@@ -2089,27 +2089,35 @@ mod tests {
     use tauler::theme::ThemeMode;
 
     /// Outputs wired to a stand-in for the worker, which answers a `Now` job with
-    /// a blank frame of the right size and swallows everything else.
-    ///
-    /// These tests are about which surfaces a layout produces, so the repaint
-    /// requests are of no interest here — `src/surface` is where what gets asked
-    /// for is checked.
-    fn test_outputs() -> (SurfaceOutputs, mpsc::Receiver<SurfaceCommand>) {
+    /// a blank frame of the right size and hands the id of every surface it is asked
+    /// to repaint to the test.
+    fn test_outputs() -> (
+        SurfaceOutputs,
+        mpsc::Receiver<SurfaceCommand>,
+        mpsc::Receiver<String>,
+    ) {
         let (commands, command_rx) = mpsc::channel::<SurfaceCommand>();
         let (jobs, job_rx) = mpsc::channel::<RenderJob>();
+        let (repaints, repaint_rx) = mpsc::channel::<String>();
         std::thread::spawn(move || {
             while let Ok(job) = job_rx.recv() {
-                if let RenderJob::Now { request, reply } = job {
-                    let _ = reply.send(tauler::presentation::SurfaceFrame {
-                        pixels: std::sync::Arc::new(vec![
-                            0u8;
-                            (request.width * request.height * 4)
-                                as usize
-                        ]),
-                        width: request.width,
-                        height: request.height,
-                        trace: None,
-                    });
+                match job {
+                    RenderJob::Now { request, reply } => {
+                        let _ = reply.send(tauler::presentation::SurfaceFrame {
+                            pixels: std::sync::Arc::new(vec![
+                                0u8;
+                                (request.width * request.height * 4)
+                                    as usize
+                            ]),
+                            width: request.width,
+                            height: request.height,
+                            trace: None,
+                        });
+                    }
+                    RenderJob::Repaint(request) => {
+                        let _ = repaints.send(request.id);
+                    }
+                    _ => {}
                 }
             }
         });
@@ -2121,6 +2129,7 @@ mod tests {
                 shown_wallpapers: Default::default(),
             },
             command_rx,
+            repaint_rx,
         )
     }
 
@@ -2514,7 +2523,7 @@ export default () => <Counter />;
 
         let (_data_loop, handle) = DataLoop::new();
         let mut surface_set = SurfaceSets::new();
-        let (mut outputs, command_rx) = test_outputs();
+        let (mut outputs, command_rx, _repaints) = test_outputs();
 
         apply_eval_result(
             &out,
@@ -2563,7 +2572,7 @@ export default () => <Counter />;
 
         let (_data_loop, handle) = DataLoop::new();
         let mut surface_set = SurfaceSets::new();
-        let (mut outputs, command_rx) = test_outputs();
+        let (mut outputs, command_rx, _repaints) = test_outputs();
 
         // primary output "DP-1" is not in output_map, so the null-output spec must be excluded
         apply_eval_result(
@@ -2666,7 +2675,7 @@ export default () => <Counter />;
 
         let (_data_loop, handle) = DataLoop::new();
         let mut surface_set = SurfaceSets::new();
-        let (mut outputs, _command_rx) = test_outputs();
+        let (mut outputs, _command_rx, _repaints) = test_outputs();
 
         apply_eval_result(
             &out,
@@ -2710,7 +2719,7 @@ export default () => <Counter />;
 
         let (_data_loop, handle) = DataLoop::new();
         let mut surface_set = SurfaceSets::new();
-        let (mut outputs, _command_rx) = test_outputs();
+        let (mut outputs, _command_rx, _repaints) = test_outputs();
 
         apply_eval_result(
             &out,
@@ -2749,7 +2758,7 @@ export default () => <Counter />;
 
         let (_data_loop, handle) = DataLoop::new();
         let mut surface_set = SurfaceSets::new();
-        let (mut outputs, command_rx) = test_outputs();
+        let (mut outputs, command_rx, _repaints) = test_outputs();
 
         apply_eval_result(
             &out,
@@ -3398,6 +3407,7 @@ export default () => <Counter />;
         events: mpsc::Sender<PresenterEvent>,
         items: mpsc::Sender<((String, Option<String>), String)>,
         _commands: mpsc::Receiver<SurfaceCommand>,
+        repaints: mpsc::Receiver<String>,
         _dir: tempfile::TempDir,
     }
 
@@ -3410,7 +3420,7 @@ export default () => <Counter />;
             let (events, event_rx) = mpsc::channel();
             let (items, item_rx) = mpsc::channel();
             let (reload_tx, reload_rx) = mpsc::channel();
-            let (outputs, _commands) = test_outputs();
+            let (outputs, _commands, repaints) = test_outputs();
             let (data_loop, handle) = DataLoop::new();
             let watcher = notify::recommended_watcher(|_: notify::Result<notify::Event>| {})
                 .expect("build watcher");
@@ -3481,6 +3491,7 @@ export default () => <Counter />;
                 events,
                 items,
                 _commands,
+                repaints,
                 _dir: dir,
             };
             assert_eq!(
@@ -3501,6 +3512,27 @@ export default () => <Counter />;
             };
             self.events.send(event).unwrap();
             self.app.tick();
+        }
+
+        /// The surfaces asked to repaint since this was last called.
+        ///
+        /// Jobs are answered in order, so once a `Now` job is answered every
+        /// repaint requested before it has been counted.
+        fn repainted(&self) -> Vec<String> {
+            let (reply, answered) = mpsc::channel();
+            let request = tauler::render::worker::RenderRequest {
+                id: "barrier".to_string(),
+                content: serde_json::Value::Null,
+                width: 1,
+                height: 1,
+                dpr: 1.0,
+                backdrop: None,
+                trace: None,
+            };
+            let job = RenderJob::Now { request, reply };
+            self.app.outputs.jobs.send(job).unwrap();
+            answered.recv().expect("the stand-in answers");
+            self.repaints.try_iter().collect()
         }
 
         /// The latest eval's layout: what the bar shows.
@@ -3619,5 +3651,82 @@ export default"#
             assert_eq!(app.layout()["data-ctx"][0], 1280, "{place}");
             assert_eq!(app.layout()["data-load"], "0.5", "{place}");
         }
+    }
+
+    /// A list, then a button that says nothing new when the list grows. Each
+    /// Handler writes down which one it is and the row count it was made with.
+    const LIST_AND_BUTTON_LAYOUT: &str = r#"
+import { store } from 'tauler';
+const HALF = ctx.screen_width / 2;
+const clicked = store({ by: 'nobody' });
+export default () => {
+    const n = Number(useStringStream('rows') || 1);
+    const rows = Array.from({ length: n }, (_, i) => i + 1);
+    const shown = [ctx.screen_width, ctx.screen_height, ctx.output, ctx.dpi, HALF];
+    return <root data-ctx={shown} data-clicked={clicked.by}>
+        <panel id="list" width={100} height={300}>
+            <div>{rows.map((i) =>
+                <div on_click={() => { clicked.by = `row ${i} of ${n}`; }}>row {i}</div>)}</div>
+        </panel>
+        <panel id="button" width={100} height={30}>
+            <div style={{ display: 'block', width: '100%', height: '100%' }}
+                on_click={() => { clicked.by = `button of ${n}`; }} />
+        </panel>
+    </root>;
+};
+"#;
+
+    /// Growing the list renumbers the button's Handler and gives its old number
+    /// to a row. The button looks the same, so it is not repainted, and a click
+    /// on it still runs its own Handler from the latest Tick.
+    #[test]
+    fn a_panel_whose_handlers_are_renumbered_is_not_repainted_and_clicks_still_reach_it() {
+        let mut app = TestApp::new("x11", LIST_AND_BUTTON_LAYOUT);
+        let number = |app: &TestApp| {
+            let spec = app.app.surfaces.spec("button").expect("the button panel");
+            let content = spec.content.to_string();
+            let (_, rest) = content.split_once("\"$handler\":").expect("a Handler");
+            let digits: String = rest.chars().take_while(char::is_ascii_digit).collect();
+            digits.parse::<u64>().unwrap()
+        };
+        let old_number = number(&app);
+        app.repainted();
+
+        let rows = (("rows".to_string(), None), "3".to_string());
+        app.items.send(rows).unwrap();
+        app.app.tick();
+        let repainted = app.repainted();
+        assert_ne!(
+            number(&app),
+            old_number,
+            "precondition: the longer list renumbers the button's Handler"
+        );
+
+        let press = tauler::presentation::PointerEvent {
+            panel_id: "button".to_string(),
+            x: 50.0,
+            y: 15.0,
+            phys_width: 100,
+            phys_height: 30,
+            dpr: 1.0,
+            phase: tauler::presentation::PointerPhase::Press,
+            buttons: 1,
+            trace: None,
+        };
+        app.events.send(PresenterEvent::Pointer(press)).unwrap();
+        // The first Pass runs the Handler, the second does the Tick it asked for.
+        app.app.tick();
+        app.app.tick();
+        assert_eq!(
+            app.layout()["data-clicked"],
+            "button of 3",
+            "a click must run the button's own Handler from the latest Tick"
+        );
+
+        assert_eq!(
+            repainted,
+            ["list"],
+            "only the list looks different, so only the list must be repainted"
+        );
     }
 }

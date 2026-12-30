@@ -1,6 +1,7 @@
 use std::collections::{HashMap, HashSet};
 use std::sync::mpsc::Sender;
 
+use crate::layout::html::without_handlers;
 use crate::layout::{OutputInfo, Rect, SurfaceKind, SurfaceSpec};
 use crate::managed_set::{Lifecycle, OptativeSet, Reconcile, ReconcileErrors};
 use crate::presentation::{SurfaceCommand, SurfaceFrame};
@@ -227,6 +228,15 @@ impl Lifecycle for Surface {
         output: &mut SurfaceOutputs,
     ) -> Result<(), anyhow::Error> {
         let new = self.0;
+        // New handlers alone are no reason to draw. Storing them here means the
+        // checks below see no content change, while a press, which is hit-tested
+        // against the stored content, still runs the latest handler. The plain
+        // comparison goes first so an unchanged panel copies nothing.
+        if new.content != state.spec.content
+            && without_handlers(&new.content) == without_handlers(&state.spec.content)
+        {
+            state.spec.content = new.content.clone();
+        }
         let new_output_rect = resolve_output_rect(&new, ctx);
         // Read before any render, as in `enter`: the frame is never older than
         // the stamp recorded for it. A Picture the content names arriving or
@@ -687,6 +697,72 @@ mod tests {
         );
     }
 
+    /// A button in a box. `n` numbers its Handlers, as every Tick does afresh.
+    fn button(label: &str, n: u64) -> serde_json::Value {
+        serde_json::json!({
+            "type": "div",
+            "children": [{
+                "type": "div",
+                "on_click": { "$handler": n },
+                "on_drag": { "$handler": n + 1 },
+                "children": [label]
+            }]
+        })
+    }
+
+    /// Handlers are renumbered by every Tick and never change a pixel, so new
+    /// numbers alone are no Repaint. They must still be stored: a click reads
+    /// its Handler from the stored content.
+    #[test]
+    fn panel_spec_reconcile_self_stores_new_handlers_without_requesting_a_repaint() {
+        let spec_data = |content: serde_json::Value| {
+            let mut spec = make_spec_data("p1");
+            spec.content = content;
+            spec
+        };
+        let (mut tx, rx, repaints) = test_outputs();
+        let mut state = make_state(spec_data(button("mute", 1)));
+
+        <Surface as Lifecycle>::reconcile_self(
+            Surface(spec_data(button("mute", 7))),
+            &mut state,
+            &mut HashMap::new(),
+            &mut tx,
+        )
+        .unwrap();
+        assert_eq!(
+            state.spec.content,
+            button("mute", 7),
+            "a click must find the Handlers of the latest Tick"
+        );
+        assert!(
+            repaints
+                .recv_timeout(std::time::Duration::from_millis(200))
+                .is_err(),
+            "only the Handlers changed, so the panel must not be repainted"
+        );
+
+        <Surface as Lifecycle>::reconcile_self(
+            Surface(spec_data(button("unmute", 9))),
+            &mut state,
+            &mut HashMap::new(),
+            &mut tx,
+        )
+        .unwrap();
+        let requests = repaints_of(&repaints);
+        assert!(
+            matches!(requests.as_slice(), [r] if r.id == "p1"),
+            "the text changed along with the Handlers, so the panel must be repainted once; got {}",
+            requests.len()
+        );
+        let cmds: Vec<SurfaceCommand> = rx.try_iter().collect();
+        assert!(
+            cmds.is_empty(),
+            "neither change is for the presenter; got {} commands",
+            cmds.len()
+        );
+    }
+
     /// A D3Figure's Picture arriving leaves the content exactly as it was — it
     /// named `tauler:picture/<key>` before and after — yet the panel now looks
     /// different, so it must be drawn again.
@@ -901,6 +977,39 @@ mod tests {
                 [SurfaceCommand::PaintWallpaper { spec, .. }] if spec.id == "picture-bg"
             ),
             "the Picture the content names arrived, so the wallpaper must be painted once; got {} commands",
+            cmds.len()
+        );
+    }
+
+    /// The wallpaper half of
+    /// `panel_spec_reconcile_self_stores_new_handlers_without_requesting_a_repaint`:
+    /// on macOS a wallpaper takes clicks too.
+    #[test]
+    fn wallpaper_spec_reconcile_self_stores_new_handlers_without_painting() {
+        let spec_data = |n: u64| {
+            let mut spec = make_wallpaper_data("handler-bg");
+            spec.content = button("mute", n);
+            spec
+        };
+        let (mut tx, rx, _repaints) = test_outputs();
+        let mut state = make_state(spec_data(1));
+
+        <Surface as Lifecycle>::reconcile_self(
+            Surface(spec_data(7)),
+            &mut state,
+            &mut HashMap::new(),
+            &mut tx,
+        )
+        .unwrap();
+        assert_eq!(
+            state.spec.content,
+            button("mute", 7),
+            "a click must find the Handlers of the latest Tick"
+        );
+        let cmds: Vec<SurfaceCommand> = rx.try_iter().collect();
+        assert!(
+            cmds.is_empty(),
+            "only the Handlers changed, so the wallpaper must not be painted again; got {} commands",
             cmds.len()
         );
     }
