@@ -54,6 +54,34 @@ pub const MAX_DEPTH: usize = 32;
 // https://github.com/kane50613/takumi/blob/6d31b7c5feeefafc360e5b09500ebc4d849f6f27/takumi-html/src/lib.rs#L39
 pub(crate) const DROPPED_TAGS: [&str; 5] = ["head", "meta", "link", "style", "script"];
 // ─── end vendored ──────────────────────────────────────────────────────────────────
+
+/// A copy of a layout tree without any element's `on_*` attributes.
+///
+/// A handler never changes a pixel. But function handlers are numbered afresh each
+/// Tick, so their numbers move when an earlier panel gains one (ADR 0021). Two trees
+/// that are equal without their handlers look the same.
+///
+/// Only `children` is searched for further elements. Any other attribute, such as
+/// `style` or `data-*`, is not an element and is copied as it is.
+pub fn without_handlers(content: &Value) -> Value {
+    match content {
+        Value::Array(items) => items.iter().map(without_handlers).collect(),
+        Value::Object(element) => element
+            .iter()
+            .filter(|(key, _)| !key.starts_with("on_"))
+            .map(|(key, value)| {
+                let value = if key == "children" {
+                    without_handlers(value)
+                } else {
+                    value.clone()
+                };
+                (key.clone(), value)
+            })
+            .collect(),
+        other => other.clone(),
+    }
+}
+
 /// Why a layout tree could not be turned into takumi nodes.
 #[derive(Debug, thiserror::Error)]
 pub enum LayoutError {
