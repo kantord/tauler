@@ -47,7 +47,7 @@ pub struct RenderContext {
     /// Pre-decoded images keyed by the `src` a node references them by.
     pub images: HashMap<Arc<str>, ImageSource>,
     /// The failure last reported for each `src` that did not load.
-    pub image_failures: HashMap<Arc<str>, String>,
+    pub image_failures: HashMap<Arc<str>, ImageFailure>,
     /// What takumi keeps across renders: decoded images and SVG rasters, glyphs and
     /// masks, parsed stylesheets and classes, all in one pool of [`CACHE_MAX_BYTES`].
     /// Clones share one store, so the copy-on-write of a reload keeps what was
@@ -62,6 +62,37 @@ pub struct RenderContext {
     pub picture_cache: Cache,
     /// What `measureText` has measured with these fonts ([`measure`]).
     pub text_metrics: measure::Cache,
+}
+
+/// Why an image did not load, and the file it did not load from.
+#[derive(Clone)]
+pub struct ImageFailure {
+    reason: String,
+    /// `None` if the file could not be read: a missing one is tried again once it
+    /// appears, any other on the next tick.
+    file: Option<FileStamp>,
+}
+
+/// Tells one state of a file from another. By ctime rather than mtime, which a chmod
+/// or a replacement that preserves it leaves alone.
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct FileStamp {
+    ctime: i64,
+    ctime_nsec: i64,
+    len: u64,
+}
+
+impl FileStamp {
+    /// `None` if there is no file at `path` to stat.
+    fn of(path: &str) -> Option<Self> {
+        use std::os::unix::fs::MetadataExt;
+        let file = std::fs::metadata(path).ok()?;
+        Some(Self {
+            ctime: file.ctime(),
+            ctime_nsec: file.ctime_nsec(),
+            len: file.len(),
+        })
+    }
 }
 
 /// Behind an `Arc` so a render can take a snapshot and let go of the lock: the
@@ -698,17 +729,26 @@ fn unloaded_images(layout: &serde_json::Value, global: &RenderContext) -> Vec<St
         // and re-decoded. Keyed by src alone: a file that changes on disk keeps
         // its first contents until tauler restarts, which is the same bargain
         // as the font set and cheaper than stat-ing every image every tick.
-        !global.images.contains_key(src.as_str())
+        if global.images.contains_key(src.as_str()) {
+            return false;
+        }
+        // Only an image that failed is stat-ed, to try it again once its file changes.
+        match global.image_failures.get(src.as_str()) {
+            Some(failure) => failure.file != FileStamp::of(src),
+            None => true,
+        }
     });
     srcs
 }
 
 fn preload_layout_images_impl(layout: &serde_json::Value, global: &mut RenderContext) {
     for src in unloaded_images(layout, global) {
+        // Before the read, so that a write landing between the two is noticed.
+        let file = FileStamp::of(&src);
         let bytes = match std::fs::read(&src) {
             Ok(bytes) => bytes,
             Err(error) => {
-                if is_new_image_failure(&mut global.image_failures, &src, error.to_string()) {
+                if is_new_image_failure(&mut global.image_failures, &src, error.to_string(), None) {
                     if error.kind() == std::io::ErrorKind::NotFound {
                         tracing::warn!(src, "image file not found");
                     } else {
@@ -734,7 +774,7 @@ fn preload_layout_images_impl(layout: &serde_json::Value, global: &mut RenderCon
                 global.images.insert(src.into(), image);
             }
             Err(error) => {
-                if is_new_image_failure(&mut global.image_failures, &src, error.to_string()) {
+                if is_new_image_failure(&mut global.image_failures, &src, error.to_string(), file) {
                     if let Some(format) = undecodable_format(&bytes) {
                         tracing::warn!(src, "tauler cannot decode {format} images");
                     } else {
@@ -771,17 +811,22 @@ fn undecodable_format(bytes: &[u8]) -> Option<&'static str> {
     }
 }
 
-/// Remember `failure` for `src`; false if it is the one already reported.
+/// Remember why `src` failed and the `file` it failed with; false if that reason is
+/// the one already reported.
 fn is_new_image_failure(
-    failures: &mut HashMap<Arc<str>, String>,
+    failures: &mut HashMap<Arc<str>, ImageFailure>,
     src: &str,
-    failure: String,
+    reason: String,
+    file: Option<FileStamp>,
 ) -> bool {
-    if failures.get(src) == Some(&failure) {
-        return false;
+    let failure = ImageFailure { reason, file };
+    match failures.get_mut(src) {
+        Some(known) => std::mem::replace(known, failure).reason != known.reason,
+        None => {
+            failures.insert(src.into(), failure);
+            true
+        }
     }
-    failures.insert(src.into(), failure);
-    true
 }
 
 /// Render `content` as a vector SVG document, `width` CSS pixels wide and as tall
@@ -1793,15 +1838,20 @@ mod tests {
         }
     }
 
-    /// The first half of a `size`×`size` PNG: an intact header, incomplete pixels.
-    fn cut_off_png(size: u32) -> Vec<u8> {
+    /// A `size`×`size` PNG.
+    fn png(size: u32) -> Vec<u8> {
         let mut png = std::io::Cursor::new(Vec::new());
         image::RgbaImage::from_fn(size, size, |x, y| {
             image::Rgba([(x * y) as u8, (x * 4) as u8, (y * 4) as u8, 255])
         })
         .write_to(&mut png, image::ImageFormat::Png)
         .unwrap();
-        let mut png = png.into_inner();
+        png.into_inner()
+    }
+
+    /// The first half of a `size`×`size` PNG: an intact header, incomplete pixels.
+    fn cut_off_png(size: u32) -> Vec<u8> {
+        let mut png = png(size);
         png.truncate(png.len() / 2);
         png
     }
@@ -1824,6 +1874,32 @@ mod tests {
         preload_unloadable_image_twice(src);
 
         logs_assert(|lines: &[&str]| warned_once(lines, src, "could not decode image file"));
+    }
+
+    /// Decoding a large file is too slow to repeat every tick, so a broken one is
+    /// left alone until it changes on disk.
+    #[test]
+    fn a_cut_off_image_file_is_retried_only_once_it_changes() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("cut-off.png");
+        let src = path.to_str().unwrap();
+        let layout = serde_json::json!({"type": "img", "src": src});
+        let mut global = RenderContext::default();
+
+        std::fs::write(&path, cut_off_png(64)).unwrap();
+        super::preload_layout_images_impl(&layout, &mut global);
+        assert_eq!(
+            super::unloaded_images(&layout, &global),
+            Vec::<String>::new(),
+            "an unchanged broken file is listed again"
+        );
+
+        std::fs::write(&path, png(64)).unwrap();
+        super::preload_layout_images_impl(&layout, &mut global);
+        assert!(
+            global.images.contains_key(src),
+            "the fixed file is not loaded"
+        );
     }
 
     /// An embedded image is not preloaded, so a cut-off one is only found while
