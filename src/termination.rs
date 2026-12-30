@@ -1,8 +1,8 @@
 //! Ending tauler on SIGTERM, SIGINT or SIGHUP without leaving Subprocesses behind.
 //!
 //! The first signal asks the data loop to stop, and `main` then shuts down and ends by
-//! that signal. A second one ends tauler at once, for when the loop is frozen or a
-//! Subprocess is slow to exit.
+//! that signal. A second one asks the Subprocesses to stop and ends tauler at once, without
+//! waiting for them, for when the loop is frozen or a Subprocess is slow to exit.
 
 use std::io;
 use std::sync::atomic::{AtomicBool, AtomicI32, Ordering};
@@ -34,6 +34,9 @@ impl Termination {
             let _ = notifier.try_send(());
 
             if let Some(second) = signals.next() {
+                // The kernel's parent-death signal reaches only a direct child, not what it
+                // started.
+                optative_process_pool::terminate_all();
                 end_by(second);
             }
         });

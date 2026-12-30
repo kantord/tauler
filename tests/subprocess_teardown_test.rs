@@ -12,9 +12,13 @@ use tempfile::TempDir;
 use x11rb::rust_connection::RustConnection;
 
 const PID_FILE: &str = "subprocess.pid";
+const GRANDCHILD_PID_FILE: &str = "grandchild.pid";
+const LOG_FILE: &str = "tauler.log";
 const SLEEPS: &str = r#"echo $$ > "$HOME/subprocess.pid"; sleep 300"#;
 const SLEEPS_IGNORING_SIGTERM: &str =
     r#"trap '' TERM; echo $$ > "$HOME/subprocess.pid"; while :; do sleep 0.2; done"#;
+/// The layout's render never returns once it reads this script's line.
+const FREEZES_TAULER: &str = r#"sleep 300 & echo $! > "$HOME/grandchild.pid"; echo $$ > "$HOME/subprocess.pid"; echo freeze; wait"#;
 
 struct Xvfb {
     child: Child,
@@ -66,8 +70,8 @@ fn poll<T>(timeout: Duration, mut probe: impl FnMut() -> Option<T>) -> Option<T>
     }
 }
 
-fn read_pid(home: &Path) -> Option<i32> {
-    let text = std::fs::read_to_string(home.join(PID_FILE)).ok()?;
+fn read_pid(home: &Path, file: &str) -> Option<i32> {
+    let text = std::fs::read_to_string(home.join(file)).ok()?;
     text.trim().parse().ok()
 }
 
@@ -85,8 +89,9 @@ impl Drop for Tauler {
     fn drop(&mut self) {
         let _ = self.child.kill();
         let _ = self.child.wait();
-        if let Some(pid) = read_pid(self.home.path()).filter(|&pid| is_alive(pid)) {
-            // A Subprocess leads its own process group, so this gets its `sleep` too.
+        if let Some(pid) = read_pid(self.home.path(), PID_FILE) {
+            // A Subprocess leads its own process group, so this gets its `sleep` too,
+            // even when the shell itself is already dead.
             unsafe { libc::kill(-pid, libc::SIGKILL) };
         }
     }
@@ -105,6 +110,10 @@ impl Tauler {
 ---
 export default function render() {
   const v = useStringStream("sh", `SCRIPT`);
+  if (v === "freeze") {
+    warn("render is frozen");
+    while (true) {}
+  }
   return (
     <root>
       <panel id="bar" anchor="top" width={ctx.screen_width} height={32}>
@@ -120,13 +129,14 @@ export default function render() {
         )
         .unwrap();
 
-        let log = home.path().join("tauler.log");
+        let log = home.path().join(LOG_FILE);
         let mut command = Command::new(env!("CARGO_BIN_EXE_tauler"));
         command
             .env("HOME", home.path())
             .env("DISPLAY", &xvfb.display)
             .env_remove("WAYLAND_DISPLAY")
             .env_remove("TAULER_BACKEND")
+            .env_remove("RUST_LOG")
             .stdout(Stdio::null())
             .stderr(std::fs::File::create(&log).unwrap());
         // Set explicitly: the test runner may itself ignore these, and that is inherited.
@@ -142,11 +152,13 @@ export default function render() {
             home,
             _xvfb: xvfb,
         };
-        let subprocess = poll(Duration::from_secs(20), || read_pid(tauler.home.path()))
-            .unwrap_or_else(|| {
-                let log = std::fs::read_to_string(&log).unwrap_or_default();
-                panic!("the Subprocess never started; tauler's log:\n{log}")
-            });
+        let subprocess = poll(Duration::from_secs(20), || {
+            read_pid(tauler.home.path(), PID_FILE)
+        })
+        .unwrap_or_else(|| {
+            let log = std::fs::read_to_string(&log).unwrap_or_default();
+            panic!("the Subprocess never started; tauler's log:\n{log}")
+        });
         Some((tauler, subprocess))
     }
 
@@ -223,4 +235,34 @@ fn a_second_sigterm_ends_tauler_without_waiting_for_its_subprocess() {
     tauler
         .wait(Duration::from_secs(5))
         .expect("a second SIGTERM must end tauler without waiting for the Subprocess");
+}
+
+#[test]
+fn a_second_sigterm_ends_a_frozen_tauler_and_what_its_subprocess_started() {
+    let Some((mut tauler, _)) = Tauler::start(140, FREEZES_TAULER, libc::SIG_DFL) else {
+        println!("SKIP: Xvfb not available");
+        return;
+    };
+    let home = tauler.home.path();
+    let grandchild = read_pid(home, GRANDCHILD_PID_FILE).unwrap();
+    poll(Duration::from_secs(20), || {
+        let log = std::fs::read_to_string(home.join(LOG_FILE)).ok()?;
+        log.contains("render is frozen").then_some(())
+    })
+    .expect("the layout must freeze tauler");
+
+    tauler.signal(libc::SIGTERM);
+    assert_eq!(
+        tauler.wait(Duration::from_secs(2)),
+        None,
+        "a frozen tauler can't act on the first SIGTERM"
+    );
+    assert!(is_alive(grandchild), "the grandchild must still be running");
+    tauler.signal(libc::SIGTERM);
+
+    let status = tauler
+        .wait(Duration::from_secs(5))
+        .expect("a second SIGTERM must end a frozen tauler");
+    assert_eq!(status.signal(), Some(libc::SIGTERM));
+    assert_gone(grandchild);
 }
