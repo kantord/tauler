@@ -1,12 +1,6 @@
-import { fileURLToPath } from 'node:url'
 import { createMDX } from 'fumadocs-mdx/next'
 
 const withMDX = createMDX()
-
-// The home room's GLSL ships without its comments (src/components/site/room/room-shader.ts).
-const stripGlsl = fileURLToPath(
-  new URL('./scripts/strip-glsl-comments.cjs', import.meta.url),
-)
 
 /** @type {import('next').NextConfig} */
 const config = {
@@ -20,16 +14,8 @@ const config = {
   trailingSlash: true,
   reactStrictMode: true,
   images: { unoptimized: true },
-  // src/app/wallpaper.js/route.ts runs it, native binary and all.
+  // src/lib/site-script.ts runs it, native binary and all.
   serverExternalPackages: ['esbuild'],
-  turbopack: {
-    rules: {
-      '*.glsl': { loaders: [stripGlsl], type: 'raw' },
-      '**/site/room/vendor/PathTracingCommon.js': {
-        loaders: [stripGlsl],
-      },
-    },
-  },
   pageExtensions: ['mdx', 'md', 'jsx', 'js', 'tsx', 'ts'],
 }
 

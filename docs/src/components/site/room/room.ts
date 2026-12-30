@@ -24,6 +24,9 @@
  * room image (cells). three.js's view of the GL state is reset before each
  * use, as the wallpaper's draws change it behind its back.
  *
+ * Changed to trace as many samples a frame as the GPU keeps up with
+ * (nextBatch() in pace.ts), rather than one.
+ *
  * Changed for a background: once the image has its samples the loop stops
  * instead of idling on requestAnimationFrame, and shaders compile
  * asynchronously before the layer joins the wallpaper. The room fades in
@@ -68,9 +71,9 @@
  * left is smoothed by four edge-aware à-trous passes (steps 1, 2, 4, 8)
  * before the albedo goes back in. Linear, not OKLab, because a mean of
  * nonlinear values is biased; the normal test's exponent is 32 so the 3 cm
- * cove is filtered too. It runs after every sample until the loop stops at
- * 48, and the tone-mapping pass reads its result (denoiser.output) in place
- * of the accumulated image.
+ * cove is filtered too. It runs once a frame, after the frame's samples,
+ * until the loop stops at 48, and the tone-mapping pass reads its result
+ * (denoiser.output) in place of the accumulated image.
  *
  * Where the code is: this module is the layer (createRoom(): the scene's
  * data, render targets, passes, framing, layout and the sampling loop); the
@@ -94,6 +97,7 @@ import {
   presence,
 } from './room-size'
 import { LEAF_MAPS, LEAF_RES } from './monstera-shader'
+import { nextBatch } from './pace'
 import { COPY_G, createDenoiser } from './denoise'
 import { roomShaders } from './room-shader'
 import { BACKDROP, FIREFLY_MAX, P0, SKY, siteTheme } from './room-light'
@@ -131,8 +135,8 @@ export interface RoomLayer {
 /**
  * Starts the room in `gl`, the wallpaper's context, which must be hardware
  * (roomSupported(), room-support.ts). Rejects if the assets fail to load or a shader fails to
- * compile. `onFrame` runs after every new sample, for the wallpaper to draw
- * it; `element.dataset.converged` is the sample count once the image has
+ * compile. `onFrame` runs after every frame's new samples, for the wallpaper to
+ * draw them; `element.dataset.converged` is the sample count once the image has
  * all its samples, and absent while it renders.
  */
 export async function createRoom(
@@ -533,7 +537,8 @@ export async function createRoom(
     }
     samples = 0
     resetPending = true
-    if (samples < maxSamples) step()
+    lastFrame = null
+    if (samples < maxSamples) step(1)
     start()
   }
 
@@ -546,7 +551,8 @@ export async function createRoom(
     resetPending = true
   const t0 = performance.now()
 
-  function step() {
+  /** Traces one sample and accumulates it. */
+  function sample() {
     const isMoving = resetPending
     resetPending = false
     if (!isMoving) {
@@ -562,15 +568,20 @@ export async function createRoom(
     u.uSampleCounter.value = samples
     u.uFrameCounter.value = frameCount
     u.uRandomVec2.value.set(Math.random(), Math.random())
-    ou.uCameraIsMoving.value = isMoving
-    ou.uSampleCounter.value = samples
-    ou.uOneOverSampleCounter.value = 1 / samples
-    renderer.resetState()
     renderer.setRenderTarget(ptRT)
     renderer.render(ptScene, camera)
     renderer.setRenderTarget(copyRT)
     renderer.render(copyScene, ortho)
+  }
+
+  /** One frame: traces `batch` samples, then denoises and tone-maps the image once. */
+  function step(batch: number) {
+    renderer.resetState()
+    for (let i = 0; i < batch; i++) sample()
     denoiser.run(samples)
+    ou.uCameraIsMoving.value = samples === 1
+    ou.uSampleCounter.value = samples
+    ou.uOneOverSampleCounter.value = 1 / samples
     renderer.setRenderTarget(outRT)
     renderer.render(outScene, ortho)
     renderer.setRenderTarget(null)
@@ -579,11 +590,16 @@ export async function createRoom(
   }
 
   // ── Loop ───────────────────────────────────────────────────────────────
-  let raf = 0
-  function loop() {
+  let raf = 0,
+    batch = 1
+  /** The last loop frame's timestamp; null when an image starts (layout()). */
+  let lastFrame: number | null = null
+  function loop(now: number) {
     raf = 0
+    batch = nextBatch(batch, lastFrame === null ? null : now - lastFrame)
+    lastFrame = now
     if (samples < maxSamples) {
-      step()
+      step(Math.min(batch, maxSamples - samples))
       onFrame()
     }
     // The page idles on requestAnimationFrame from here; a background stops.

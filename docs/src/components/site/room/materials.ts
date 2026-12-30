@@ -18,7 +18,10 @@
  *   noise calls whatever its material: a one-octave warp, a 2–4 octave fBm
  *   and, on camera and mirror paths only, a fine detail octave, each at a
  *   frame (scale, stretch, offset) its material picks; the materials only
- *   map those numbers. Every noise call is inlined, and its code and
+ *   map those numbers. All of them come from one noise3 call site, in a loop,
+ *   and the page colour's and the cells' lookups have one each too: a call is
+ *   inlined where it stands, and the shader's size decides how long the
+ *   driver compiles it before the room can show. Every noise call's code and
  *   registers cost every pixel, so one call site each is the budget. The
  *   noise is value noise on a pcg3d integer hash (Jarzynski & Olano 2020),
  *   three channels at once, in object space, with octaves rotated so the
@@ -67,13 +70,6 @@ vec3 noise3(vec3 p) {
 	const ivec3 X = ivec3(1, 0, 0), Y = ivec3(0, 1, 0), Z = ivec3(0, 0, 1);
 	return mix(mix(mix(hash3(i), hash3(i + X), f.x), mix(hash3(i + Y), hash3(i + X + Y), f.x), f.y),
 	           mix(mix(hash3(i + Z), hash3(i + X + Z), f.x), mix(hash3(i + Y + Z), hash3(i + X + Y + Z), f.x), f.y), f.z);
-}
-// fBm of noise3
-vec3 fbm3(vec3 p, int oct) {
-	const mat3 R = mat3(0.0, 1.6, 1.2, -1.6, 0.72, -0.96, -1.2, -0.96, 1.28);
-	vec3 s = vec3(0); float a = 1.0, w = 0.0;
-	for (int i = 0; i < 4; i++) { if (i >= oct) break; s += a * noise3(p); w += a; p = R * p + 5.3; a *= 0.5; }
-	return 2.0 * s / w - 1.0;
 }
 // 2D cells about jittered points: the gap from the nearest to the second nearest, the nearest's hash and offset
 float cell2(vec2 p, out vec3 h, out vec2 d) {
@@ -227,13 +223,32 @@ void getMaterial(int id, vec3 p, vec3 n, out int type, out vec3 albedo, out vec3
 		q = p * 0.08 + n * 2.0 + o; qd = p * 0.25 + n * 7.0;
 	}
 	else if (id >= M_LEAF) { q = p / 6.0 + o; qd = p * 1.7; }
-	vec3 W = noise3(q * 0.37 - 3.1);
-	vec3 N = fbm3(q + wa * W, matDetail ? 4 : 2);
-	vec3 D = matDetail ? noise3(qd) : vec3(0.5);
+	// the warp W, the fBm N of 2 or 4 octaves, then the detail D, from one noise3 call site
+	const mat3 R = mat3(0.0, 1.6, 1.2, -1.6, 0.72, -0.96, -1.2, -0.96, 1.28);
+	vec3 W, N = vec3(0), D = vec3(0.5), np = q * 0.37 - 3.1;
+	float amp = 1.0, ampSum = 0.0; int oct = matDetail ? 4 : 2, last = matDetail ? 5 : 2;
+	for (int k = 0; k <= last; k++) {
+		vec3 v = noise3(np);
+		if (k == 0) { W = v; np = q + wa * W; }
+		else if (k <= oct) { N += amp * v; ampSum += amp; amp *= 0.5; np = k == oct ? qd : R * np + 5.3; }
+		else D = v;
+	}
+	N = 2.0 * N / ampSum - 1.0;
+	// the theme's page colour, for what starts from it
+	vec3 page = vec3(0);
+	if (id == M_WALL || id == M_FLOOR || id == M_FRINGE)
+		page = backdropAlbedo(backdropCoord(p, id == M_FRINGE ? vec3(0, 1, 0) : id == M_FLOOR || abs(n.y) > 0.999 ? n : vec3(n.x, 0.0, n.z) / length(n.xz)));
+	// the cells of leather's pebbles and the rug's tufts
+	vec3 ch = vec3(0.5); vec2 cd = vec2(0.4); float gap = id == M_RUG ? 0.15 : 0.12;
+	if (matDetail && (id == M_LEATHER || id == M_RUG)) {
+		vec2 cp = id == M_RUG ? p.xz * 1.8 + 1.2 * W.xz
+		        : (abs((n * uGRot[hitGroup]).x) > 0.5 ? p.zy : vec2(p.x, p.y - p.z)) * 2.2 + 0.8 * W.xy;
+		gap = cell2(cp, ch, cd);
+	}
 
 	if (id == M_WALL) {
 		// matte emulsion
-		albedo = backdropAlbedo(backdropCoord(p, abs(n.y) > 0.999 ? n : vec3(n.x, 0.0, n.z) / length(n.xz))) * 0.93;
+		albedo = page * 0.93;
 		float grime = exp(-max(p.y, 0.0) / 4.0) * 0.07 + exp(-min(176.0 - p.x, max(p.z, 0.0)) / 6.0) * 0.04;
 		// rolled on in long vertical strokes, a touched-up patch here and there a shade off and glossier
 		float touch = smoothstep(0.6, 0.66, W.z);
@@ -243,7 +258,7 @@ void getMaterial(int id, vec3 p, vec3 n, out int type, out vec3 albedo, out vec3
 	}
 	else if (id == M_FLOOR) {
 		// sealed pale micro-cement
-		albedo = backdropAlbedo(backdropCoord(p, n)) * 0.76;
+		albedo = page * 0.76;
 		float burnish = pow(1.0 - abs(N.z), 6.0), cloud = smoothstep(-0.45, 0.45, N.x);
 		float path = exp(-pow((p.x + 30.0 - 70.0 * sin(p.z / 190.0)) / 60.0, 2.0)) * smoothstep(160.0, 280.0, p.z)
 		           + exp(-pow((p.z - 92.0) / 22.0, 2.0)) * smoothstep(150.0, 90.0, abs(p.x + 20.0));
@@ -304,8 +319,6 @@ void getMaterial(int id, vec3 p, vec3 n, out int type, out vec3 albedo, out vec3
 		float sag = pad ? 0.0 : max(1.0 - p.x * p.x / 1296.0, 0.0) * exp(-pow((p.z + 17.0) / 6.0, 2.0)) * step(p.y, 52.0);
 		float wv = (p.y - p.z) * 1.7 + 4.0 * N.x, wr = sag * smoothstep(0.2, 1.0, sin(wv));
 		// hide grain: pebbles of uneven size, each its own facet, in a net of grooves
-		vec3 ch = vec3(0.5); vec2 cd; float gap = 0.12;
-		if (matDetail) gap = cell2(uv * 2.2 + 0.8 * W.xy, ch, cd);
 		float groove = 1.0 - smoothstep(0.0, 0.25, gap);
 		// a burnished edge, a creased line and a saddle stitch along it
 		float st = smoothstep(0.09, 0.03, abs(e - 0.85)) * step(0.4, fract((uv.x + uv.y) / 0.55));
@@ -342,15 +355,13 @@ void getMaterial(int id, vec3 p, vec3 n, out int type, out vec3 albedo, out vec3
 		// knotted wool pile in tufts; whipped sides, flat-woven ends
 		type = DIFF;
 		float lean = W.y - 0.5, band = min(p.z - 63.0, 213.0 - p.z);
-		vec3 th = vec3(0.5); vec2 td = vec2(0.4); float gap = 0.15;
-		if (matDetail) gap = cell2(p.xz * 1.8 + 1.2 * W.xz, th, td);
-		vec2 dir = normalize(vec2(th.x - 0.3, sign(lean) + 0.6 * (th.y - 0.5)));
-		float tuft = 1.0 - smoothstep(0.15, 0.8, length(td)), fib = sin(dot(td, vec2(-dir.y, dir.x)) * 30.0 + th.z * 30.0);
-		vec3 wool = vec3(0.6, 0.56, 0.46) * (0.86 + 0.24 * th.z) * vec3(1.0, 1.0, 1.0 - 0.1 * (th.y - 0.5));
-		wool = mix(wool, th.y > 0.5 ? vec3(0.3, 0.25, 0.19) : vec3(0.33, 0.37, 0.29), 0.4 * step(0.95, th.x));
+		vec2 dir = normalize(vec2(ch.x - 0.3, sign(lean) + 0.6 * (ch.y - 0.5)));
+		float tuft = 1.0 - smoothstep(0.15, 0.8, length(cd)), fib = sin(dot(cd, vec2(-dir.y, dir.x)) * 30.0 + ch.z * 30.0);
+		vec3 wool = vec3(0.6, 0.56, 0.46) * (0.86 + 0.24 * ch.z) * vec3(1.0, 1.0, 1.0 - 0.1 * (ch.y - 0.5));
+		wool = mix(wool, ch.y > 0.5 ? vec3(0.3, 0.25, 0.19) : vec3(0.33, 0.37, 0.29), 0.4 * step(0.95, ch.x));
 		albedo = wool * (1.0 + 0.08 * N.x) * (1.0 + 0.05 * N.y) * (0.8 + 0.2 * tuft) * (1.0 + 0.08 * fib) * (0.94 + 0.06 * smoothstep(0.0, 0.2, gap)) * (1.0 + 0.25 * smoothstep(0.0, 0.2, abs(lean)) * sign(lean) * rayDirection.z) * (0.96 + 0.04 * sin(p.z * 11.4 + 3.0 * N.x));
 		albedo *= mix(0.72, 1.0, smoothstep(0.3, 1.6 + 2.0 * D.y, edge));
-		if (n.y > 0.5) matN = n - 0.5 * vec3(td.x, 0.0, td.y) + 0.5 * vec3(dir.x, 0.0, dir.y) * abs(lean);
+		if (n.y > 0.5) matN = n - 0.5 * vec3(cd.x, 0.0, cd.y) + 0.5 * vec3(dir.x, 0.0, dir.y) * abs(lean);
 		else albedo *= 0.75 + 0.2 * sin((p.x + p.z + p.y) * 9.0);
 		if (band < 3.4 && n.y > 0.5) {
 			albedo = mix(vec3(0.58, 0.55, 0.46), vec3(0.065, 0.115, 0.085), step(0.5, band) * step(band, 1.3) + step(1.9, band) * step(band, 2.7));
@@ -376,7 +387,7 @@ void getMaterial(int id, vec3 p, vec3 n, out int type, out vec3 albedo, out vec3
 			matN = n + vec3(1.2 * u / w, 0.0, 0.0);
 		}
 		else {
-			albedo = backdropAlbedo(backdropCoord(p, vec3(0, 1, 0))) * 0.76 * (0.8 + 0.2 * smoothstep(w, w + 0.3, abs(u))) * (0.75 + 0.25 * smoothstep(0.0, 2.0, zf));
+			albedo = page * 0.76 * (0.8 + 0.2 * smoothstep(w, w + 0.3, abs(u))) * (0.75 + 0.25 * smoothstep(0.0, 2.0, zf));
 			rough = 0.18;
 		}
 	}

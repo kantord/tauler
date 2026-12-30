@@ -32,13 +32,15 @@
  * (wallpaperSoftwareGl in test-hooks.ts) before the page loads, to check
  * the shader where there is no GPU.
  *
- * The room (addRoom(), the home page): the path-traced
+ * The room (a host with data-with-room, the home page): the path-traced
  * room of room.ts joins the shader as a layer, rendered in the same
  * WebGL context, over the bottom ROOM_HEIGHT of the page's first screen
  * (the host's [data-room] box, added once the room runs). It needs hardware
  * WebGL 2; anywhere else, or if it fails to load, the wallpaper is drawn
- * alone, as on every other page. This module never imports room.ts: it is
- * bundled apart from the app (script.ts), so the caller says how to fetch it.
+ * alone, as on every other page. This module starts the room itself, so on a
+ * page load it does not wait for React (script.ts). room.ts is a script of its
+ * own (ROOM_SCRIPT), fetched only once the support check has passed and the
+ * wallpaper has painted; import only types from it here.
  */
 import {
   computeWallpaper,
@@ -56,6 +58,7 @@ import {
   type Slice,
   type SliceRenderer,
 } from './wallpaper-gl'
+import { ROOM_SCRIPT } from './script-url'
 import { ROOM_HEIGHT } from '../room/room-size'
 import type { RoomLayer } from '../room/room'
 import { roomSupported } from '../room/room-support'
@@ -126,23 +129,18 @@ function create2dRenderer(canvas: HTMLCanvasElement): SliceRenderer {
 
 /** A running wallpaper. */
 export interface PageWallpaper {
-  /**
-   * Adds the room, where it can run; `load` fetches room.ts. Call it once,
-   * on a host with data-with-room.
-   */
-  addRoom(load: () => Promise<typeof import('../room/room')>): void
   destroy(): void
 }
 
 /**
  * Draws the wallpaper into `host`, which must cover the page, and keeps it
- * drawn. A host with data-with-room is to get the room too (addRoom()).
+ * drawn. A host with data-with-room gets the room too, where it can run.
  * The host's data-renderer says what draws it ("webgl2" or "2d") and
  * data-drawn the slice last drawn ("top height", device px), for tests.
  */
 export function mountPageWallpaper(host: HTMLElement): PageWallpaper {
   let canvas: HTMLCanvasElement
-  let renderer: SliceRenderer
+  let renderer!: SliceRenderer // startCanvas() sets it
   let size: [number, number] | null = null
   let colours: WallpaperColours = wallpaperColours(host)
   let placed: { top: number; height: number; dpr: number } | null = null
@@ -203,15 +201,15 @@ export function mountPageWallpaper(host: HTMLElement): PageWallpaper {
    * fetched only then, and only once the wallpaper has painted: the room is
    * decoration, and fades in over the wallpaper when it is ready.
    */
-  async function startRoom(
-    glRenderer: GlSliceRenderer,
-    load: Parameters<PageWallpaper['addRoom']>[0],
-  ) {
+  async function startRoom(glRenderer: GlSliceRenderer) {
     try {
       if (!roomSupported(glRenderer.gl)) return
       await afterPaint()
       if (renderer !== glRenderer || destroyed) return
-      const { createRoom } = await load()
+      // the browser's own import(): the bundler leaves it as it is
+      const { createRoom }: typeof import('../room/room') = await import(
+        ROOM_SCRIPT
+      )
       if (renderer !== glRenderer) return
       const box = document.createElement('div')
       box.style.cssText = `position:absolute;left:0;right:0;top:calc(100svh - ${ROOM_HEIGHT});height:${ROOM_HEIGHT}`
@@ -353,12 +351,10 @@ export function mountPageWallpaper(host: HTMLElement): PageWallpaper {
   const scheme = matchMedia('(prefers-color-scheme: dark)')
   scheme.addEventListener('change', recolour)
   place()
+  if (host.dataset.withRoom && renderer.kind === 'webgl2')
+    void startRoom(renderer as GlSliceRenderer)
 
   return {
-    addRoom(load) {
-      if (renderer.kind === 'webgl2')
-        void startRoom(renderer as GlSliceRenderer, load)
-    },
     destroy() {
       destroyed = true
       abort.abort()
