@@ -8,7 +8,7 @@
 // above `estoH`, and `state.js`.
 
 import init, * as wasm from './tauler_web.js'
-import { ESTO_FRAGMENT } from './constants.js'
+import { ESTO_FRAGMENT, ESTO_KIND } from './constants.js'
 import { installStateHost, stateClock, withState } from './state.js'
 
 /**
@@ -21,6 +21,7 @@ import { installStateHost, stateClock, withState } from './state.js'
  *
  * Three cases, in the Rust's order: a function tag is called immediately; the Fragment
  * singleton returns its children bare; anything else becomes inert `{type, props, children}`.
+ * A fourth is the page's own: an Item is dropped here, because nothing collects Units.
  */
 function estoH(type, props, ...children) {
   const kids = []
@@ -32,6 +33,7 @@ function estoH(type, props, ...children) {
   if (type && typeof type === 'object' && ESTO_FRAGMENT in type) {
     return kids
   }
+  if (type?.[ESTO_KIND]) return null
   // Nested rather than spread, so a caller's `type` or `children` cannot collide with this
   // wrapper's own. `taulerFlattenNode` un-nests them and applies the collision rule.
   const out = { ...(props ?? {}) }
@@ -57,6 +59,41 @@ function reportError(where, error) {
 
 /** The `buttons` bit of a DOM `button`: 0 primary, 1 auxiliary, 2 secondary. */
 const BUTTON_BITS = [1, 4, 2]
+
+/** Warnings given already: each is about the layout file, which the next tick runs again. */
+const warned = new Set()
+function warnOnce(message) {
+  if (warned.has(message)) return
+  warned.add(message)
+  console.warn('tauler:', message)
+}
+
+/**
+ * Whether a pointer can reach `el`'s handler. On a desktop an inline element has no box of
+ * its own, unless it is an image.
+ */
+function takesPointer(el) {
+  if (el.localName === 'img' || getComputedStyle(el).display !== 'inline') return true
+  const attrs = ['id', 'class']
+    .filter((name) => el.hasAttribute(name))
+    .map((name) => ` ${name}="${el.getAttribute(name)}"`)
+  warnOnce(
+    `inline elements cannot take clicks; move the handler to a block-level element: <${el.localName}${attrs.join('')}>`,
+  )
+  return false
+}
+
+/**
+ * Name each `style` value the browser drops. A desktop refuses the whole layout; here it is
+ * only a warning, because the browser's CSS parser is not takumi's. A property the browser
+ * does not know is passed over, as on a desktop.
+ */
+function checkStyles(styles) {
+  for (const [property, value] of styles) {
+    if (property in document.documentElement.style && !CSS.supports(property, value))
+      warnOnce(`invalid style: not a valid value — property: "${property}", value: "${value}"`)
+  }
+}
 
 /** Every Mount that has ticked: what `wake` redraws. */
 const live = new Set()
@@ -182,6 +219,11 @@ export function boot(wasmUrl) {
     globalThis.__tauler_measure_text = measureTextInCanvas
     globalThis.__esto_h = estoH
     globalThis.Fragment = { [ESTO_FRAGMENT]: true }
+    globalThis.warn = (message) => console.warn('tauler:', message)
+    globalThis.HOME = ''
+    // A Unit can be declared and is never run: a page has no reconciler for layout files.
+    globalThis.unit = (def) => (def.desired === undefined ? { [ESTO_KIND]: true, ...def } : def)
+    globalThis.optativeSet = globalThis.optativeJsonSet = (opts) => ({ ...opts })
     // Behind `store`, which a layout file imports from "tauler" (`state.js`).
     installStateHost()
 
@@ -282,6 +324,7 @@ export class Mount {
     this.#bindings = new Map(out.handlers.map((b) => [b.path, b]))
     if (out.dom === this.#markup) return
     this.#markup = out.dom
+    checkStyles(out.styles)
     this.#element.innerHTML = out.dom
     this.#placePictures()
   }
@@ -401,7 +444,10 @@ export class Mount {
   #hit(event) {
     return document
       .elementsFromPoint(event.clientX, event.clientY)
-      .find((el) => el.hasAttribute('data-tauler-on') && this.#element.contains(el))
+      .find(
+        (el) =>
+          el.hasAttribute('data-tauler-on') && this.#element.contains(el) && takesPointer(el),
+      )
   }
 
   #bindingOf(node) {

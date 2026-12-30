@@ -72,27 +72,37 @@ fn content_translate(clamped_scroll_top: f64) -> Option<Map<String, Value>> {
 /// </ScrollArea>
 /// ```
 ///
+/// The example below reads `tauler-demo-scroll-area`. On this page that is a few
+/// lines of JavaScript in the browser. You do not have it: pasted as it stands, the
+/// example does not move. In your layout, name your own service.
+///
 /// # JSX
 /// ```jsx
-/// <ScrollArea
-///   scroll_top={30}
-///   content_height={150}
-///   viewport_height={120}
-///   class="h-[120px] w-[240px]"
-/// >
-///   <div class="flex flex-col text-[11px] text-foreground">
-///     <span>line 1</span>
-///     <span>line 2</span>
-///     <span>line 3</span>
-///     <span>line 4</span>
-///     <span>line 5</span>
-///     <span>line 6</span>
-///     <span>line 7</span>
-///     <span>line 8</span>
-///     <span>line 9</span>
-///     <span>line 10</span>
-///   </div>
-/// </ScrollArea>
+/// const dispatch = useDispatch("tauler-demo-scroll-area");
+/// const top = useJSONStream("tauler-demo-scroll-area") ?? 30;
+///
+/// return (
+///   <ScrollArea
+///     scroll_top={top}
+///     content_height={150}
+///     viewport_height={120}
+///     on_change={(v) => dispatch.set({ value: v })}
+///     class="h-[120px] w-[240px]"
+///   >
+///     <div class="flex flex-col text-[11px] text-foreground">
+///       <span>line 1</span>
+///       <span>line 2</span>
+///       <span>line 3</span>
+///       <span>line 4</span>
+///       <span>line 5</span>
+///       <span>line 6</span>
+///       <span>line 7</span>
+///       <span>line 8</span>
+///       <span>line 9</span>
+///       <span>line 10</span>
+///     </div>
+///   </ScrollArea>
+/// );
 /// ```
 ///
 /// # Shadcn
