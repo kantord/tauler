@@ -6083,9 +6083,9 @@ dependencies = [
 
 [[package]]
 name = "selectors"
-version = "0.43.0"
+version = "0.44.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "474a2075f58859e8482495e1a2ae9634754ee383ad09a3c4093b8d9a51910fa3"
+checksum = "d6845295259c08120cd6e56c8f4e1ac45b121c9ea348ab7d437dda0cd9917a4a"
 dependencies = [
  "bitflags 2.13.2",
  "cssparser",
@@ -6267,9 +6267,9 @@ dependencies = [
 
 [[package]]
 name = "servo_arc"
-version = "0.6.0"
+version = "0.7.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "9f121f129345b5201873a0e253f630413d750b9d799613e2873fb768e592c2a7"
+checksum = "826e62d583cf9fb7bdd724d1ec07db694839b807a20cf343fe3a7fb9b1fdfe82"
 dependencies = [
  "stable_deref_trait",
 ]
@@ -6722,9 +6722,9 @@ dependencies = [
 
 [[package]]
 name = "takumi"
-version = "2.23.2"
+version = "2.24.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3643f4aa127499a4348ee2d776b7cf1575471cbe961b7c4f269275a061c2ed32"
+checksum = "41964e65c625193136e3b601f447a9f9a12be6c175bf987d87769a16c2e6db4d"
 dependencies = [
  "takumi-core",
  "takumi-raster",
@@ -6733,9 +6733,9 @@ dependencies = [
 
 [[package]]
 name = "takumi-core"
-version = "0.40.1"
+version = "0.41.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "6005912dc03b255f658353ab007fcc2ed596e16a8e8410a0a8f871e50828a008"
+checksum = "66a6fa4ab4d8e905f6942294c0be0d8ff7b77ec12ce8af761661f25b6ece61f9"
 dependencies = [
  "bitflags 2.13.2",
  "brotli-decompressor",
@@ -6777,12 +6777,11 @@ dependencies = [
 
 [[package]]
 name = "takumi-raster"
-version = "0.10.1"
+version = "0.11.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3ebf402c505813dfc4c05381bdd55c9d33b7aeedfa5d197da39006b543558d46"
+checksum = "7016741a132ff1ea9f69a1e88db07ddee595bb1d2dcb04169d4985b5d131853c"
 dependencies = [
  "bytemuck",
- "gif",
  "image-webp",
  "jpeg-encoder",
  "libwebp-sys",
@@ -6798,9 +6797,9 @@ dependencies = [
 
 [[package]]
 name = "takumi-svg"
-version = "0.5.1"
+version = "0.6.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "29da6fe4393153ebb7b16bd48a832fea5d706d8860e6dbf6b70a8097b5946a58"
+checksum = "0a6b880bae91bbf74318fe35783628dfe30601f96d4fbdb5448423978e92906a"
 dependencies = [
  "itoa",
  "rustc-hash",
