@@ -653,6 +653,7 @@ fn spawn_render_worker(command_tx: mpsc::Sender<SurfaceCommand>) -> SurfaceOutpu
         commands,
         jobs,
         trace: None,
+        shown_wallpapers: Default::default(),
     }
 }
 
@@ -2104,6 +2105,7 @@ mod tests {
                 commands,
                 jobs,
                 trace: None,
+                shown_wallpapers: Default::default(),
             },
             command_rx,
         )

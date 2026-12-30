@@ -7,6 +7,10 @@
 //! wallpaper it covers is handed to that render as the `root-bg` image, which the
 //! layout references as `<img src="tauler:root-bg">`.
 //!
+//! A wallpaper's frame is tens of megabytes at 4K, so it is held only while a panel
+//! on its Screen names `tauler:root-bg` ([`names_root_bg`]), and a panel's crop only
+//! while that panel does. [`crate::surface::SurfaceSets`] decides that each pass.
+//!
 //! The crop is *returned*, not installed into a global: `root-bg` is a single
 //! key, so a module that installed it would make every render depend on which
 //! surface rendered last. [`crop_for`] hands the caller a value and
@@ -23,6 +27,7 @@ use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, OnceLock, RwLock};
 
+use serde_json::Value;
 use takumi::prelude::ImageSource;
 use takumi_core::resources::image_buffer::ImageBuffer;
 
@@ -101,7 +106,18 @@ pub fn crop_bgrx_to_rgba(
     dst
 }
 
-/// Record a freshly rendered wallpaper so panels on its Screen can sample it.
+/// Whether `content` shows the wallpaper: any string in it, such as an `<img>`
+/// `src` or a `url()` in a style, contains [`ROOT_BG_KEY`].
+pub fn names_root_bg(content: &Value) -> bool {
+    match content {
+        Value::String(s) => s.contains(ROOT_BG_KEY),
+        Value::Array(items) => items.iter().any(names_root_bg),
+        Value::Object(map) => map.values().any(names_root_bg),
+        _ => false,
+    }
+}
+
+/// Record a rendered wallpaper so panels on its Screen can sample it.
 ///
 /// Takes the frame's `Arc` rather than a slice: the buffer is shared with the
 /// `SurfaceFrame` on its way to the display, so publishing costs a refcount
@@ -125,11 +141,23 @@ pub fn publish_wallpaper(spec: &SurfaceSpec, bgrx: Arc<Vec<u8>>, width: u32, hei
     );
 }
 
-/// The generation of the wallpaper currently behind `spec`, or 0 for none.
+/// Whether the wallpaper on `output` is held for panels to sample.
+pub fn is_published(output: &str) -> bool {
+    registry().read().unwrap().contains_key(output)
+}
+
+/// Let go of the wallpaper held for `output`, if any.
+pub fn unpublish(output: &str) {
+    registry().write().unwrap().remove(output);
+}
+
+/// The generation of the wallpaper `spec` shows, or 0 if it shows none: there is
+/// none behind it, or its content does not name [`ROOT_BG_KEY`].
 ///
-/// A registry lookup and nothing else — no cropping, no decode. The reconciler
-/// calls this on every panel every tick to answer "did the wallpaper move under
-/// a panel whose own content is unchanged?", which the spec diff cannot see.
+/// No cropping, no decode, and the content is searched only when there is a
+/// wallpaper to show. The reconciler calls this on every panel every tick to answer
+/// "did the wallpaper move under a panel whose own content is unchanged?", which the
+/// spec diff cannot see.
 pub fn generation_for(spec: &SurfaceSpec) -> u64 {
     if spec.kind == SurfaceKind::Wallpaper {
         return 0;
@@ -137,23 +165,30 @@ pub fn generation_for(spec: &SurfaceSpec) -> u64 {
     let Some(output) = spec.output.as_deref() else {
         return 0;
     };
-    registry()
-        .read()
-        .unwrap()
-        .get(output)
-        .map(|w| w.generation)
+    let generation = registry().read().unwrap().get(output).map(|w| w.generation);
+    generation
+        .filter(|_| names_root_bg(&spec.content))
         .unwrap_or(0)
 }
 
-/// The slice of wallpaper that `spec` covers.
+/// The slice of wallpaper that `spec` covers and shows.
 ///
-/// `None` means there is nothing behind this surface — a wallpaper (which
-/// samples nothing), a surface with no resolved Screen, or a Screen with no
-/// `<wallpaper>` on it. Callers must treat `None` as "no `root-bg` at all"
+/// `None` means this surface shows no wallpaper — it is a wallpaper itself (which
+/// samples nothing), it has no resolved Screen, its content does not name
+/// [`ROOT_BG_KEY`], or no wallpaper is held for its Screen. A crop kept for the
+/// surface is then dropped. Callers must treat `None` as "no `root-bg` at all"
 /// rather than "leave whatever was there", or a panel on a bare Screen shows
 /// the previous panel's pixels.
 pub fn crop_for(spec: &SurfaceSpec, phys: (u32, u32)) -> Option<Backdrop> {
-    if spec.kind == SurfaceKind::Wallpaper {
+    let backdrop = shown_crop(spec, phys);
+    if backdrop.is_none() {
+        crops().write().unwrap().remove(&spec.id);
+    }
+    backdrop
+}
+
+fn shown_crop(spec: &SurfaceSpec, phys: (u32, u32)) -> Option<Backdrop> {
+    if spec.kind == SurfaceKind::Wallpaper || !names_root_bg(&spec.content) {
         return None;
     }
     let output = spec.output.as_deref()?;
@@ -213,7 +248,7 @@ pub fn forget(spec: &SurfaceSpec) {
     crops().write().unwrap().remove(&spec.id);
     if spec.kind == SurfaceKind::Wallpaper {
         if let Some(output) = spec.output.as_deref() {
-            registry().write().unwrap().remove(output);
+            unpublish(output);
         }
     }
 }

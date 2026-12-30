@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::mpsc::Sender;
 use std::sync::Arc;
 
@@ -23,9 +23,20 @@ pub struct SurfaceOutputs {
     /// Set by [`SurfaceSets::reconcile_all`] for the reconcile's duration so
     /// every repaint it requests carries it (ADR 0042); `None` between passes.
     pub trace: Option<Trace>,
+    /// The outputs whose wallpaper a panel shows in the current Pass. Only their
+    /// wallpapers are published. Set by [`SurfaceSets::reconcile_all`] like
+    /// `trace`; empty between passes.
+    pub shown_wallpapers: HashSet<String>,
 }
 
 impl SurfaceOutputs {
+    /// Whether a panel shows the wallpaper `spec` in the current Pass.
+    fn shows(&self, spec: &SurfaceSpec) -> bool {
+        spec.output
+            .as_ref()
+            .is_some_and(|output| self.shown_wallpapers.contains(output))
+    }
+
     /// Ask for a repaint and carry on. The pixels reach the presenter without
     /// coming back through here, and a newer request for the same surface
     /// replaces this one if it has not been drawn yet.
@@ -94,8 +105,8 @@ fn request_for(spec: &SurfaceSpec, trace: Option<&Trace>) -> (RenderRequest, u64
 
 /// Draw `spec` on the worker and wait for the pixels.
 ///
-/// Panels sample the wallpaper they cover, so a wallpaper publishes its pixels
-/// the moment it has them — which is only possible because the caller is
+/// Panels sample the wallpaper they cover, so a wallpaper that one shows publishes
+/// its pixels the moment it has them — which is only possible because the caller is
 /// blocked here until it does. See [`crate::backdrop`].
 ///
 /// Returns the backdrop generation the frame was drawn against so the caller can
@@ -106,7 +117,7 @@ fn render_now(
 ) -> Result<(SurfaceFrame, u64), anyhow::Error> {
     let (request, generation) = request_for(spec, None);
     let frame = output.render_now(request)?;
-    if spec.kind == SurfaceKind::Wallpaper {
+    if spec.kind == SurfaceKind::Wallpaper && output.shows(spec) {
         crate::backdrop::publish_wallpaper(
             spec,
             Arc::clone(&frame.pixels),
@@ -231,6 +242,16 @@ impl Lifecycle for Surface {
                     frame,
                 })?;
                 state.backdrop = backdrop;
+            } else if output.shows(&new)
+                && !new
+                    .output
+                    .as_deref()
+                    .is_some_and(crate::backdrop::is_published)
+            {
+                // A panel started showing this wallpaper. The desktop already
+                // does, so draw it only to publish it; the worker's frame cache
+                // usually has it.
+                render_now(&new, output)?;
             }
             state.spec = new;
             state.output_rect = new_output_rect;
@@ -313,9 +334,41 @@ pub struct SurfaceSets {
     panels: OptativeSet<Surface>,
 }
 
+/// The outputs whose wallpaper at least one panel shows.
+///
+/// This runs every Tick, so it searches only panels over a wallpaper, and stops
+/// at the first one per output that names it.
+fn shown_wallpapers(wallpapers: &[SurfaceSpec], panels: &[SurfaceSpec]) -> HashSet<String> {
+    wallpapers
+        .iter()
+        .filter_map(|w| w.output.as_ref())
+        .filter(|output| {
+            panels.iter().any(|p| {
+                p.output.as_ref() == Some(output) && crate::backdrop::names_root_bg(&p.content)
+            })
+        })
+        .cloned()
+        .collect()
+}
+
 impl SurfaceSets {
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// Let go of each wallpaper of this set that no panel shows any more.
+    ///
+    /// Goes by where the wallpapers were as of the last Pass, so one that moved to
+    /// another output does not leave its pixels behind. Outputs that are not this
+    /// set's are left alone: the registry is process-wide.
+    fn unpublish_unshown(&self, shown: &HashSet<String>) {
+        for (_, state) in self.wallpapers.iter() {
+            if let Some(output) = state.spec.output.as_deref() {
+                if !shown.contains(output) && crate::backdrop::is_published(output) {
+                    crate::backdrop::unpublish(output);
+                }
+            }
+        }
     }
 
     /// Reconcile the whole desired surface set: wallpapers, then panels.
@@ -337,6 +390,8 @@ impl SurfaceSets {
             .into_iter()
             .partition(|s| s.kind == SurfaceKind::Wallpaper);
         output.trace = trace;
+        output.shown_wallpapers = shown_wallpapers(&wallpapers, &panels);
+        self.unpublish_unshown(&output.shown_wallpapers);
         let mut errors =
             self.wallpapers
                 .reconcile(wallpapers.into_iter().map(Surface), output_map, output);
@@ -345,6 +400,7 @@ impl SurfaceSets {
                 .reconcile(panels.into_iter().map(Surface), output_map, output),
         );
         output.trace = None;
+        output.shown_wallpapers.clear();
         errors
     }
 
@@ -445,6 +501,7 @@ mod tests {
                 commands,
                 jobs,
                 trace: None,
+                shown_wallpapers: Default::default(),
             },
             command_rx,
             repaint_rx,
@@ -843,6 +900,31 @@ mod tests {
         );
     }
 
+    /// Panel content that samples the wallpaper through an `<img>`.
+    fn root_bg_img() -> serde_json::Value {
+        serde_json::json!({ "type": "img", "src": crate::backdrop::ROOT_BG_KEY })
+    }
+
+    /// The generation of the wallpaper published for `output`, or 0 for none, as a
+    /// panel naming root-bg sees it.
+    fn published_generation(output: &str) -> u64 {
+        let mut probe = make_spec_data("probe");
+        probe.output = Some(output.into());
+        probe.content = root_bg_img();
+        crate::backdrop::generation_for(&probe)
+    }
+
+    /// A panel and a wallpaper on `output`. The registry is process-wide, so
+    /// each test needs an output of its own.
+    fn panel_over_wallpaper(output: &str) -> (SurfaceSpec, SurfaceSpec) {
+        let mut panel = make_spec_data(&format!("{output}-panel"));
+        panel.output = Some(output.into());
+        let mut wallpaper = make_wallpaper_data(&format!("{output}-bg"));
+        wallpaper.output = Some(output.into());
+        wallpaper.height = 100;
+        (panel, wallpaper)
+    }
+
     /// A wallpaper appearing under a panel that did not otherwise change must
     /// repaint that panel — and must paint itself *first*, so the panel samples
     /// this tick's wallpaper rather than the previous one or nothing at all.
@@ -862,6 +944,7 @@ mod tests {
 
         let mut panel = make_spec_data("p1");
         panel.output = Some("ORDER".into());
+        panel.content = root_bg_img();
 
         // Tick 1: the panel alone, with nothing behind it.
         sets.reconcile_all(vec![panel.clone()], &mut HashMap::new(), &mut tx, None);
@@ -892,6 +975,133 @@ mod tests {
             repaint.unwrap().backdrop.is_some(),
             "the repaint must carry this tick's wallpaper crop — a request built \
              before the wallpaper was painted would carry nothing"
+        );
+    }
+
+    /// If no panel on the Screen names root-bg, the wallpaper's pixels are not
+    /// kept, and the wallpaper appearing or changing repaints no panel.
+    #[test]
+    fn a_wallpaper_no_panel_names_is_not_published_and_repaints_no_panel() {
+        let (mut tx, rx, repaints) = test_outputs();
+        let mut sets = SurfaceSets::new();
+        let mut ctx = HashMap::new();
+        let (panel, mut wallpaper) = panel_over_wallpaper("UNNAMED");
+
+        sets.reconcile_all(vec![panel.clone()], &mut ctx, &mut tx, None);
+        // The wallpaper appears, then changes.
+        sets.reconcile_all(
+            vec![panel.clone(), wallpaper.clone()],
+            &mut ctx,
+            &mut tx,
+            None,
+        );
+        wallpaper.content = serde_json::json!("changed");
+        sets.reconcile_all(vec![panel.clone(), wallpaper], &mut ctx, &mut tx, None);
+
+        let paints = rx
+            .try_iter()
+            .filter(|c| matches!(c, SurfaceCommand::PaintWallpaper { .. }))
+            .count();
+        assert_eq!(paints, 2, "the desktop itself still shows both wallpapers");
+        assert_eq!(
+            published_generation("UNNAMED"),
+            0,
+            "no panel names root-bg, so nothing must be published"
+        );
+        assert!(
+            repaints
+                .recv_timeout(std::time::Duration::from_millis(200))
+                .is_err(),
+            "the panel does not show the wallpaper, so it must not be repainted"
+        );
+    }
+
+    /// A panel that starts naming root-bg over an unchanged wallpaper gets the
+    /// wallpaper in that very repaint, and the desktop is not painted again.
+    #[test]
+    fn a_panel_that_starts_naming_root_bg_is_repainted_with_the_unchanged_wallpaper() {
+        let (mut tx, rx, repaints) = test_outputs();
+        let mut sets = SurfaceSets::new();
+        let mut ctx = HashMap::new();
+        let (mut panel, wallpaper) = panel_over_wallpaper("STARTS");
+
+        sets.reconcile_all(
+            vec![panel.clone(), wallpaper.clone()],
+            &mut ctx,
+            &mut tx,
+            None,
+        );
+        let _ = rx.try_iter().count();
+        assert_eq!(
+            published_generation("STARTS"),
+            0,
+            "precondition: nothing is published before a panel names root-bg"
+        );
+
+        panel.content = serde_json::json!({
+            "type": "container",
+            "style": { "backgroundImage": format!("url({})", crate::backdrop::ROOT_BG_KEY) },
+        });
+        sets.reconcile_all(vec![panel, wallpaper], &mut ctx, &mut tx, None);
+
+        let requests = repaints_of(&repaints);
+        assert!(
+            matches!(requests.as_slice(), [r] if r.backdrop.is_some()),
+            "expected one repaint carrying the wallpaper; got backdrops {:?}",
+            requests
+                .iter()
+                .map(|r| r.backdrop.is_some())
+                .collect::<Vec<_>>()
+        );
+        assert!(
+            !rx.try_iter()
+                .any(|c| matches!(c, SurfaceCommand::PaintWallpaper { .. })),
+            "the wallpaper did not change, so the desktop must not be painted again"
+        );
+    }
+
+    /// The pixels stay while any panel on the Screen names root-bg and go with
+    /// the last one, whether it changes its content or leaves the layout.
+    #[test]
+    fn a_wallpaper_is_unpublished_once_the_last_panel_naming_it_stops() {
+        let (mut tx, _rx, _repaints) = test_outputs();
+        let mut sets = SurfaceSets::new();
+        let mut ctx = HashMap::new();
+        let (plain, wallpaper) = panel_over_wallpaper("STOPS");
+        let mut naming = plain.clone();
+        naming.content = root_bg_img();
+        let mut other = naming.clone();
+        other.id = "STOPS-other".into();
+
+        let mut generation_after = |specs: Vec<SurfaceSpec>| {
+            sets.reconcile_all(specs, &mut ctx, &mut tx, None);
+            published_generation("STOPS")
+        };
+
+        assert_ne!(
+            generation_after(vec![naming.clone(), other.clone(), wallpaper.clone()]),
+            0,
+            "precondition: published while panels name it"
+        );
+        assert_ne!(
+            generation_after(vec![naming.clone(), wallpaper.clone()]),
+            0,
+            "one panel left, but another still names it"
+        );
+        assert_eq!(
+            generation_after(vec![plain.clone(), wallpaper.clone()]),
+            0,
+            "the last panel stopped naming it"
+        );
+        assert_ne!(
+            generation_after(vec![naming, wallpaper.clone()]),
+            0,
+            "a panel names it again"
+        );
+        assert_eq!(
+            generation_after(vec![wallpaper]),
+            0,
+            "the last panel naming it left the layout"
         );
     }
 

@@ -54,7 +54,10 @@ fn spec(kind: SurfaceKind, id: &str, output: &str, x: i32, w: u32, h: u32) -> Su
 }
 
 fn panel(id: &str, output: &str, x: i32) -> SurfaceSpec {
-    spec(SurfaceKind::Panel, id, output, x, PANEL, PANEL)
+    SurfaceSpec {
+        content: backdrop_content(),
+        ..spec(SurfaceKind::Panel, id, output, x, PANEL, PANEL)
+    }
 }
 
 /// A panel whose whole surface is the backdrop image.
