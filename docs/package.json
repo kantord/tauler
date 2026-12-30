@@ -9,6 +9,7 @@
     "build": "pnpm run build:css && pnpm run build:d3 && next build",
     "build:css": "tailwindcss -i .tauler/tailwind.css -o public/tauler/tauler.css && node scripts/check-classes.mjs",
     "build:d3": "cp node_modules/d3/dist/d3.min.js public/tauler/d3.min.js",
+    "build:licenses": "node scripts/licenses.mjs",
     "test": "playwright test",
     "test:docker": "bash scripts/update-snapshots.sh",
     "test:update": "bash scripts/update-snapshots.sh --update",
