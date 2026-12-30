@@ -34,9 +34,9 @@
  *
  * The result replaces the accumulated image as the tone-mapping pass's
  * input, with every cell marked an edge so that pass's own blur leaves it
- * alone. It runs after every sample, about 0.45 ms at 1440 × 900, until the
- * loop stops at 48, so the room fades in already smooth and there is no pop
- * when it converges; after that it costs nothing.
+ * alone. It runs once a frame, after the frame's samples, about 0.45 ms at
+ * 1440 × 900, until the loop stops at 48, so the room fades in already
+ * smooth and there is no pop when it converges; after that it costs nothing.
  */
 import * as THREE from 'three'
 

@@ -90,12 +90,16 @@ script by size) is fetched only after that check says yes, and only once the wal
 painted. It used to be fetched alongside the wallpaper, to bring the room's first frame
 sooner, which put it on every device's load, phones and software WebGL included, where it
 was never run. The room fades in anyway, so a later start does not show as a pop.
+It is a script of its own (`/room.js`, `src/app/room.js/route.ts`) that the wallpaper's
+script imports, not part of the app's bundle, so it does not wait for React to load and
+hydrate.
 
 ## How an image is made
 
 - **48 samples, then the loop stops.** The renderer's page idled on
-  `requestAnimationFrame` after converging; a background has no reason to. At the
-  display's refresh the 48 take about 0.8 s. A resize or theme switch starts over.
+  `requestAnimationFrame` after converging; a background has no reason to. One sample a
+  frame would take 0.8 s at 60 Hz however fast the GPU, so the loop traces up to four a
+  frame while frames stay short (`room/pace.ts`). A resize or theme switch starts over.
 - **A fresh start, eased in.** Each image starts from nothing (the renderer kept half
   the old image as a motion trail, which made the first frame dark), and the room's
   weight in the fade rises with its samples, from 0 (every cell the wallpaper's own) to
@@ -132,7 +136,9 @@ is the floor's trowelled clouds and patchy sealer, worn leather, smudged chrome.
 The budget is the inlining: the scene's intersection and material code is inlined at
 each call site and costs every pixel, so each hit gets at most three noise calls (warp,
 fBm, a detail octave on camera and mirror paths only) and the materials only map their
-results. The denoise keeps the detail, because the G-buffer's albedo is the procedural
+results. The size also sets how long the driver compiles before the first sample, the
+longest wait on a first visit, so the noise, the page colour and the cells are each looked
+up from one call site, ahead of the materials' branches. The denoise keeps the detail, because the G-buffer's albedo is the procedural
 colour and is demodulated out before filtering.
 
 ## The Monstera, the cable, the cove
@@ -230,6 +236,6 @@ path-tracing shader (`room/shaders/fs-room.glsl`), scene description (`room/room
 the plant, the materials and the denoise are the site's own code. The renderer's page
 loop is ported into `room/room.ts`; every change to its shaders is a load-time
 edit (`room/room-shader.ts`) at an anchor that must appear exactly once, so an upstream change fails loudly.
-The GLSL ships without its comments (a build loader, `scripts/strip-glsl-comments.cjs`,
+The GLSL ships without its comments (`scripts/strip-glsl-comments.mjs`, run by `src/lib/site-script.ts`,
 removes about a third of the renderer's chunks), and the edits run on what ships, so every
 anchor is code: an anchor on a comment would match in the source and miss on the page.

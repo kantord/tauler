@@ -91,8 +91,9 @@ export const ROOM_DETAIL = 0.15
  * The first samples are mostly noise: many cells are near black where no
  * path has found light yet. Shown at full weight they flashed dark over the
  * wallpaper; over 12 samples dark specks still showed on the light walls
- * around the 8th sample. By 32 (about half a second at 60 Hz) the noise has
- * thinned out before the room has much weight.
+ * around the 8th sample. By 32 (at 60 Hz, from about 0.15 s on a fast GPU to
+ * half a second at one sample a frame, see pace.ts) the noise has thinned
+ * out before the room has much weight.
  */
 export const ROOM_EASE_IN = 32
 

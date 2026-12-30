@@ -6,7 +6,7 @@
 // texture: room-shader.ts swaps its lookup for a noise computed in the shader. Its
 // parameter is still named THREE, but the caller passes only { ShaderChunk }, so the bundler
 // can drop the rest of three. The build strips the GLSL's comments from what ships
-// (scripts/strip-glsl-comments.cjs); this file keeps them.
+// (scripts/strip-glsl-comments.mjs); this file keeps them.
 export function installPathTracingChunks(THREE) {
 THREE.ShaderChunk[ 'pathtracing_uniforms_and_defines' ] = `
 uniform sampler2D tPreviousTexture;

@@ -163,6 +163,41 @@ test('the room renders on software WebGL', async ({ playwright }, testInfo) => {
   }
 })
 
+// The room does not wait for React: with every script of the app blocked, the
+// wallpaper's own script still adds the room, and it reaches its samples.
+test("the room starts without the app's JavaScript", async ({
+  playwright,
+}, testInfo) => {
+  test.skip(testInfo.project.name !== 'desktop', 'the window is set here')
+  const { browser, page, problems } = await softwarePage(playwright, testInfo)
+  // the blocked scripts log errors of their own
+  const roomProblems = () => problems.filter((p) => p.startsWith('tauler:'))
+  try {
+    let blocked = 0
+    await page.route(/\/_next\/static\/[^?]*\.js(\?|$)/, (route) => {
+      blocked++
+      return route.abort()
+    })
+    await page.goto('/')
+    expect(blocked).toBeGreaterThan(0)
+
+    const room = page.locator('.tauler-wallpaper [data-room]')
+    await expect
+      .poll(async () => roomProblems().length > 0 || (await room.count()) > 0, {
+        message: 'the room joins the wallpaper, or reports why not',
+        timeout: 15_000,
+      })
+      .toBe(true)
+    expect(roomProblems()).toEqual([])
+    await expect(room).toHaveAttribute('data-converged', String(SAMPLES), {
+      timeout: 15_000,
+    })
+    expect(roomProblems()).toEqual([])
+  } finally {
+    await browser.close()
+  }
+})
+
 // A shader that fails to compile rejects createRoom(): the room never joins,
 // and the wallpaper draws alone, as on a GPU the room does not support.
 test('a room shader that fails to compile leaves the wallpaper alone', async ({

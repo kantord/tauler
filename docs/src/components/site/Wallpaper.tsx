@@ -26,11 +26,13 @@ const SCRIPTS_OWN = { __html: '' }
  * (wallpaper/script.ts), and this component takes it over once hydrated.
  *
  * `room` adds the path-traced room over the bottom of the first screen,
- * drawn with the wallpaper as one image where the GPU allows, its code
- * fetched only there, only once React has hydrated and only after the
- * wallpaper's first paint (see page-wallpaper.ts); `edgeToEdge` drops the
- * scrollbar gutter the site otherwise reserves (see global.css), so the two
- * run to the window's right edge: the body stops at the gutter.
+ * drawn with the wallpaper as one image where the GPU allows. The wallpaper
+ * script reads it from data-with-room and starts the room itself, so on a
+ * page load the room does not wait for React. Its code is fetched only where
+ * it can run, after the wallpaper's first paint (see page-wallpaper.ts).
+ * `edgeToEdge` drops the scrollbar gutter the site otherwise reserves (see
+ * global.css), so the two run to the window's right edge: the body stops at
+ * the gutter.
  */
 export function Wallpaper({
   edgeToEdge = false,
@@ -52,15 +54,13 @@ export function Wallpaper({
       ({ adoptPageWallpaper }: typeof import('./wallpaper/script')) => {
         if (abort.signal.aborted || !host.current) return
         wallpaper = adoptPageWallpaper(host.current)
-        // the room is the app's code, so only React can add it
-        if (room) wallpaper.addRoom(() => import('./room/room'))
       },
     )
     return () => {
       abort.abort()
       wallpaper?.destroy()
     }
-  }, [room])
+  }, [])
   return (
     <div
       ref={host}

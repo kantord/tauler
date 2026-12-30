@@ -6,9 +6,9 @@
  * fails loudly. The edits of the other room modules (monstera-shader.ts,
  * materials.ts, denoise.ts) are applied here too, in their order.
  *
- * The GLSL ships without its comments: a build loader strips them from the
- * .glsl files and the vendored chunks (scripts/strip-glsl-comments.cjs,
- * wired in next.config.mjs), so every anchor here is code, never a comment.
+ * The GLSL ships without its comments: the bundler of the room's script
+ * strips them from the .glsl files and the vendored chunks
+ * (scripts/strip-glsl-comments.mjs, run by src/lib/site-script.ts), so every anchor here is code, never a comment.
  *
  * The interface is roomShaders(): the finished sources, ready to compile.
  */
