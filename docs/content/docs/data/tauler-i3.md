@@ -115,7 +115,7 @@ applies them again:
 - when the declared `gaps` change.
 
 When `backend` is `"wayland"`, as it is under sway, `tauler-i3` writes no gaps at all. The
-compositor already keeps windows clear of an [anchored panel](/docs/backends/#wayland), and
+compositor already keeps windows clear of an [anchored panel](/docs/backends/#run-on-wayland), and
 gaps would reserve the same space a second time.
 
 When the focused workspace is on a different screen than the program's own, it sets all
@@ -156,6 +156,8 @@ program writes its first line, the state keeps its last value.
 
 ## Related
 
+- [Build a collapsible workspace tree](/docs/tutorials/workspace-tree/): a sidebar that
+  groups these workspaces by project, step by step.
 - [Offload state to an external program](/docs/data/services/): how a layout reads a
   service and dispatches to it.
 - [Screen layout](/docs/layout/): `<I3Layout>`, which sends the gaps for you.
