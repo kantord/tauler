@@ -164,7 +164,7 @@ The function receives the pointer, **relative to the element**, in CSS pixels:
 | `p.x`, `p.y` | offset from the element's top-left; for a rotated or scaled element, from the top-left of its bounding box |
 | `p.press_x`, `p.press_y` | where the button went down; on a click, equal to `p.x`, `p.y` |
 | `p.width`, `p.height` | the element's size; for a rotated or scaled element, the size of its bounding box |
-| `p.buttons` | bitmask of held buttons: `1` primary, `2` secondary, `4` middle; `undefined` in a browser preview |
+| `p.buttons` | bitmask of held buttons: `1` primary, `2` secondary, `4` middle |
 
 ### Behaviour
 
@@ -180,7 +180,8 @@ The function receives the pointer, **relative to the element**, in CSS pixels:
   store change causes one, and an event causes one when its program prints a line that
   differs from its last one.
 - **On errors.** A handler that throws is logged on every click. It sends no event, and every store
-  is left as it was.
+  is left as it was. On the desktop, a handler still running after 250 ms is stopped, and
+  the same happens. An endless loop therefore does not freeze your panels.
 - **On a reload.** Handlers are built again on every run, so a saved layout file's
   handlers apply from its first run.
 

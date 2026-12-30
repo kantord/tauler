@@ -370,6 +370,9 @@ pub const JSX_GLOBALS_JS: &str = concat!(
         touched.length = 0;
         // A render that threw drops nothing; the next render forgets what it declared.
         __tauler_local.pending = null;
+        // One the host stopped skipped the `finally` that puts these back.
+        __tauler_local.phase = 0;
+        __tauler_local.depth = 0;
     };
     // The identities `store` declared while this runtime's modules loaded, in order:
     // the shared Stores. A local Store is declared by a render and is not here

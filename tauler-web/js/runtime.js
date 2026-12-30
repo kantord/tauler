@@ -9,7 +9,7 @@
 
 import init, * as wasm from './tauler_web.js'
 import { ESTO_FRAGMENT } from './constants.js'
-import { installStateHost, withState } from './state.js'
+import { installStateHost, stateClock, withState } from './state.js'
 
 /**
  * `h`'s dispatch, in JavaScript — a twin of `optative_script::runtime::h_fn`, and the only
@@ -48,11 +48,42 @@ function flattenChildren(values, out) {
   }
 }
 
-/** A handler that throws inside a listener otherwise disappears into the console. */
+/** Where a page's errors are kept: in a listener they otherwise disappear into the console. */
 function reportError(where, error) {
   const message = `${where}: ${(error && error.stack) || error}`
   ;(globalThis.__taulerErrors ??= []).push(message)
   console.error('tauler:', message)
+}
+
+/** The `buttons` bit of a DOM `button`: 0 primary, 1 auxiliary, 2 secondary. */
+const BUTTON_BITS = [1, 4, 2]
+
+/** Every Mount that has ticked: what `wake` redraws. */
+const live = new Set()
+let waking = false
+
+/**
+ * Redraw every Mount, because a Stream or a Store any of them may read has changed.
+ * In a microtask, so that several changes made together cost one tick. A Mount whose
+ * element has left the page is forgotten.
+ */
+function wake() {
+  if (waking) return
+  waking = true
+  queueMicrotask(() => {
+    waking = false
+    for (const mount of live) {
+      if (!mount.connected) {
+        live.delete(mount)
+        continue
+      }
+      try {
+        mount.tick()
+      } catch (error) {
+        reportError('tick', error)
+      }
+    }
+  })
 }
 
 let booted = null
@@ -188,6 +219,15 @@ export class Mount {
    * author's fix, or new data — is a new figure and gets drawn. */
   #failed = new Set()
 
+  /** The latest tick's markup, its elements' handlers by path, and its handler functions. */
+  #markup = null
+  #bindings = new Map()
+  #handlers = []
+  /** The drag in progress, measured against its press (ADR 0020). */
+  #drag = null
+  /** Whether a handler took the latest press. */
+  #taken = false
+
   /** This Mount's render as the shared globals wrap it; made on the first tick, after boot. */
   #rendering = null
   /** The first link of every local Store's identity beneath this Mount. */
@@ -197,28 +237,51 @@ export class Mount {
     this.#element = element
     this.#render = render
     this.#theme = theme
-    this.#element.addEventListener('pointerdown', (e) => {
-      try {
-        this.#onPointerDown(e)
-      } catch (error) {
-        reportError('pointerdown', error)
-      }
-    })
+    const listen = (type, listener) =>
+      element.addEventListener(type, (event) => {
+        try {
+          listener(event)
+        } catch (error) {
+          reportError(type, error)
+        }
+      })
+    listen('pointerdown', (e) => this.#press(e))
+    listen('pointermove', (e) => this.#move(e))
+    listen('pointerup', (e) => this.#release(e))
+    listen('pointercancel', (e) => this.#release(e))
+    listen('click', (e) => this.#activate(e))
+    // A desktop panel has no text selection, autoscroll or menu, so a press that a
+    // handler took must not start the browser's own.
+    for (const type of ['mousedown', 'contextmenu'])
+      listen(type, (e) => {
+        if (this.#taken) e.preventDefault()
+      })
+  }
+
+  get connected() {
+    return this.#element.isConnected
   }
 
   /**
-   * One tick: evaluate, resolve the theme, walk to markup, replace the subtree.
+   * One tick: evaluate, resolve the theme, walk to markup, and replace the
+   * subtree if the markup changed.
    *
    * Rebuilding rather than diffing is ADR 0007 unchanged, not a shortcut. It costs focus,
    * selection and CSS transitions — which a documentation preview does not have. A live
    * deployment swaps this line for a keyed diff and nothing else moves.
    */
   tick() {
-    const tree = wasm.taulerResolveTheme(this.#evaluate(), this.#theme)
+    live.add(this)
+    const { evaluated, handlers } = this.#evaluate()
+    const tree = wasm.taulerResolveTheme(evaluated, this.#theme)
     const out = wasm.taulerRender(tree)
     if (out.kind !== 'dom') {
       throw new Error(`tauler: unknown render output kind ${JSON.stringify(out.kind)}`)
     }
+    this.#handlers = handlers
+    this.#bindings = new Map(out.handlers.map((b) => [b.path, b]))
+    if (out.dom === this.#markup) return
+    this.#markup = out.dom
     this.#element.innerHTML = out.dom
     this.#placePictures()
   }
@@ -306,7 +369,8 @@ export class Mount {
   }
 
   /**
-   * Run the layout file with this Mount's theme as `ctx.theme`.
+   * Run the layout file with this Mount's theme as `ctx.theme`: the tree, and the handler
+   * functions its `{$handler: n}` references name.
    *
    * Every Mount shares one realm, so `ctx` is set just before each evaluation rather than
    * once: evaluation is synchronous, so no other Mount can run in between.
@@ -318,85 +382,124 @@ export class Mount {
     // each its own first link and its own set of declarations, so they share no local
     // Store and neither drops the other's.
     this.#rendering ??= globalThis.__tauler_rendering(() => this.#render(), this.#root)
-    return withState(this.#rendering)
-  }
-
-  /** The element a render path names, or null. */
-  #nodeAt(path) {
-    return this.#element.querySelector(`[data-tauler-path="${CSS.escape(path)}"]`)
+    // Handlers register in a copy of what module scope registered, which every tick
+    // shares: ids stay right, and nothing piles up from one tick or Mount to the next.
+    const shared = globalThis.__tauler_handlers
+    const handlers = (globalThis.__tauler_handlers = [...shared])
+    try {
+      return { evaluated: withState(this.#rendering), handlers }
+    } finally {
+      globalThis.__tauler_handlers = shared
+    }
   }
 
   /**
-   * Delegated hit-testing. The DOM knows what is under the pointer, so `closest` replaces
-   * the scene walk `hit_test.rs` does; `data-tauler-on` marks only handler-carrying
-   * elements, so the nearest match is the node that should receive the event.
+   * The topmost element under the pointer that carries a handler, as `hit_test.rs` finds
+   * it: an element without one lets the press through. Not `event.target`, which is the
+   * Mount itself while a drag holds the pointer.
    */
-  #onPointerDown(event) {
-    const target = event.target.closest?.('[data-tauler-on]')
-    if (!target) return
-    const kinds = (target.getAttribute('data-tauler-on') ?? '').split(' ')
-    const rect = target.getBoundingClientRect()
-    const press = { x: event.clientX - rect.left, y: event.clientY - rect.top }
+  #hit(event) {
+    return document
+      .elementsFromPoint(event.clientX, event.clientY)
+      .find((el) => el.hasAttribute('data-tauler-on') && this.#element.contains(el))
+  }
 
-    if (kinds.includes('drag')) {
-      this.#beginDrag(event, target, rect, press)
+  #bindingOf(node) {
+    return this.#bindings.get(node.getAttribute('data-tauler-path'))
+  }
+
+  /** `App::pointer_pressed`: `on_click`, then `on_drag`, whose first event is the press. */
+  #press(event) {
+    this.#drag = null
+    const node = this.#hit(event)
+    this.#taken = node !== undefined
+    if (!node) return
+    const { on_click, on_drag } = this.#bindingOf(node)
+    const rect = node.getBoundingClientRect()
+    const press = pointIn(rect, event)
+    const pointer = pointerPayload(rect, press, press, event.buttons)
+
+    if (on_click) {
+      try {
+        send(this.#call(this.#resolve(on_click), pointer))
+      } catch (error) {
+        reportError('on_click', error)
+      }
+    }
+    if (!on_drag) return
+    // Everything a drag needs is kept from the press, and the Mount holds the pointer,
+    // because the pressed element is gone at the next redraw.
+    const handler = this.#resolve(on_drag)
+    this.#element.setPointerCapture(event.pointerId)
+    this.#drag = { pointerId: event.pointerId, handler, rect, press, last: null, failed: false }
+    const events = this.#call(handler, pointer)
+    this.#drag.last = JSON.stringify(events)
+    send(events)
+  }
+
+  #move(event) {
+    // A second button does not fire `pointerdown` or `pointerup`: it is a move that
+    // names a button.
+    if (event.button !== -1) {
+      if (event.buttons & BUTTON_BITS[event.button]) this.#press(event)
+      else this.#release(event)
       return
     }
-    if (kinds.includes('click')) {
-      this.#dispatch(target, 'on_click', pointerPayload(rect, press, press))
+    const drag = this.#drag
+    // Only the primary button drags, as on X11.
+    if (drag?.pointerId !== event.pointerId || !(event.buttons & 1)) return
+    const at = pointIn(drag.rect, event)
+    let events
+    try {
+      events = this.#call(drag.handler, pointerPayload(drag.rect, at, drag.press, event.buttons))
+    } catch (error) {
+      if (!drag.failed) reportError('on_drag', error)
+      drag.failed = true
+      return
     }
+    const json = JSON.stringify(events)
+    if (events === null || json === drag.last) return
+    drag.last = json
+    send(events)
   }
 
-  /** A drag takes every motion until release (ADR 0020); `setPointerCapture` is the DOM's
-   * name for it. */
-  #beginDrag(event, target, rect, press) {
-    const path = target.getAttribute('data-tauler-path')
-    target.setPointerCapture(event.pointerId)
-    this.#dispatch(target, 'on_drag', pointerPayload(rect, press, press))
-
-    const move = (e) => {
-      const node = this.#nodeAt(path) ?? target
-      const box = node.getBoundingClientRect()
-      const at = { x: e.clientX - box.left, y: e.clientY - box.top }
-      // The press point rides along with every position, so a control can measure
-      // displacement without remembering anything (ADR 0022).
-      this.#dispatch(node, 'on_drag', pointerPayload(box, at, press))
-    }
-    const up = () => {
-      target.removeEventListener('pointermove', move)
-      target.removeEventListener('pointerup', up)
-      globalThis.__tauler_release_handler?.()
-    }
-    target.addEventListener('pointermove', move)
-    target.addEventListener('pointerup', up)
+  #release(event) {
+    if (this.#drag?.pointerId === event.pointerId) this.#drag = null
   }
 
-  /**
-   * Run one node's handler and deliver its intents. A handler is an array of intents or
-   * `{$handler: n}` naming a registry function (ADR 0021) — data either way.
-   */
-  #dispatch(node, prop, payload) {
-    const path = node.getAttribute('data-tauler-path')
-    const handler = this.#handlerFor(path, prop)
-    if (!handler) return
-    const intents = Array.isArray(handler)
-      ? handler
-      : globalThis.__tauler_intents(
-          withState(() => globalThis.__tauler_handlers[handler.$handler](payload)),
-        )
-    for (const intent of intents ?? []) deliver(intent)
-    this.tick()
+  /** A click no pointer made is a screen reader's: a press at the element's corner
+   * (ADR 0038). */
+  #activate(event) {
+    if (event.detail !== 0) return
+    const node = event.target
+    if (!node.matches('[role="button"][data-tauler-on~="click"]')) return
+    const corner = { x: 0, y: 0 }
+    const pointer = pointerPayload(node.getBoundingClientRect(), corner, corner, 1)
+    send(this.#call(this.#resolve(this.#bindingOf(node).on_click), pointer))
   }
 
-  /** Read rather than remembered: every tick rebuilds the tree, so a cached handler would
-   * belong to one that no longer exists. */
-  #handlerFor(path, prop) {
-    const tree = wasm.taulerResolveTheme(this.#evaluate(), this.#theme)
-    return nodeAtPath(tree, path)?.[prop] ?? null
+  /** A handler is an array of intents or `{$handler: n}`, naming a function this Mount's
+   * latest tick registered (ADR 0021). */
+  #resolve(handler) {
+    return Array.isArray(handler) ? handler : this.#handlers[handler.$handler]
+  }
+
+  /** The intents of a resolved handler, or null. Redraws only if it changed a Store. */
+  #call(handler, pointer) {
+    if (typeof handler !== 'function') return handler ?? null
+    const before = stateClock()
+    const intents = withState(() => globalThis.__tauler_intents(handler(pointer)))
+    if (stateClock() !== before) wake()
+    return intents
   }
 }
 
-function pointerPayload(rect, at, press) {
+/** Where `event` is, from the top-left of `rect`. */
+function pointIn(rect, event) {
+  return { x: event.clientX - rect.left, y: event.clientY - rect.top }
+}
+
+function pointerPayload(rect, at, press, buttons) {
   return {
     x: at.x,
     y: at.y,
@@ -404,50 +507,37 @@ function pointerPayload(rect, at, press) {
     press_y: press.y,
     width: rect.width,
     height: rect.height,
+    // The three buttons a desktop reports, without a mouse's back and forward.
+    buttons: buttons & 7,
   }
 }
 
-/** Walk a layout tree by the same child-index path the markup carries. */
-function nodeAtPath(tree, path) {
-  const root = unwrapDom(tree)
-  if (path === '') return root.length === 1 ? root[0] : null
-  let node = root.length === 1 ? root[0] : root[Number(path.split('.')[0])]
-  const rest = root.length === 1 ? path.split('.') : path.split('.').slice(1)
-  for (const index of rest) {
-    if (index === '') continue
-    const kids = childrenOf(node)
-    node = kids[Number(index)]
-    if (node === undefined) return null
-  }
-  return typeof node === 'object' ? node : null
-}
-
-function unwrapDom(tree) {
-  const dom = tree?.type === 'root' ? childrenOf(tree).find((c) => c?.type === 'dom') : tree
-  return childrenOf(dom)
-}
-
-function childrenOf(node) {
-  const kids = node?.children
-  if (kids === undefined) return []
-  return Array.isArray(kids) ? kids.flat(Infinity) : [kids]
-}
-
-/**
- * Hand an intent to the Transport registered for its channel — a lookup and nothing more.
- * A subprocess does this on a desktop; in a page, whatever registered the channel does.
- */
+/** The Transport of each channel. On a desktop it is a subprocess; in a page, whatever
+ * registered the channel. */
 const transports = new Map()
 
 export function registerTransport(channel, handler) {
   transports.set(channel, handler)
 }
 
-function deliver(intent) {
-  transports.get(intent?.channel)?.(intent.event)
+/** Hand each intent to its Transport. One that fails never stops the others. */
+function send(intents) {
+  for (const intent of intents ?? []) {
+    const transport = transports.get(intent?.channel)
+    if (!transport) {
+      console.warn('tauler: no Transport is registered for', intent?.channel)
+      continue
+    }
+    try {
+      transport(intent.event)
+    } catch (error) {
+      reportError(`Transport ${intent.channel}`, error)
+    }
+  }
 }
 
-/** Push a Stream value in, from anywhere. The Transport's write side. */
+/** Push a Stream value in, from anywhere. The Transport's write side. A value that differs
+ * from the last one redraws every Mount. */
 export function setStreamValue(bin, script, line) {
-  wasm.taulerSetStreamValue(bin, script ?? undefined, String(line))
+  if (wasm.taulerSetStreamValue(bin, script ?? undefined, String(line))) wake()
 }

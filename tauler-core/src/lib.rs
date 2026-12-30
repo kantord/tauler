@@ -22,6 +22,7 @@ pub mod preview;
 #[cfg(feature = "store-pass")]
 pub mod store_pass;
 pub mod theme;
+pub mod typescript;
 pub mod ui;
 pub mod units_reconcile;
 

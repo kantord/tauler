@@ -19,6 +19,7 @@ pub mod render;
 pub mod scheme;
 pub mod state;
 pub mod surface;
+mod time_limit;
 pub mod trace;
 pub mod units;
 pub mod windowing;

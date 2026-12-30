@@ -39,3 +39,8 @@ Backdrops complicate the key. The cache is keyed by `(generation, rect)`, not by
 alone: the wallpaper generation stops a stale hit after the backdrop moves, and the rect
 keeps two same-size, same-content panels from colliding on one entry and being served each
 other's slice of wallpaper.
+
+Handlers (`on_*`) are left out of both the comparison and the key. They never change
+pixels, while their numbers can change between ticks
+(see [0021](0021-a-handler-is-intents-or-a-function.md)). The latest handlers are still
+stored every tick, repaint or not, so a click runs the right function.

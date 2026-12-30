@@ -113,8 +113,9 @@ made it.
 every position, and a slow program gets fewer positions. See
 [the dispatch Behaviour](/docs/data/dispatch/#behaviour) for the timing.
 
-**Do not count on movement outside X11.** Dragging works on X11 only for now. On Wayland
-and macOS no movement is reported, so each control does less:
+**Do not count on movement outside X11.** On a desktop, dragging works on X11 only for
+now, although the live examples on this site drag in any browser. On Wayland and macOS no
+movement is reported, so each control does less:
 
 | control | on Wayland and macOS |
 |---|---|
@@ -151,7 +152,9 @@ get how far the drag has come. On the press itself they equal `p.x` and `p.y`.
 - **During a drag.** A movement whose handler returns the same events as the last ones
   sent in that drag sends nothing.
 - **On errors.** A press or movement whose handler throws does nothing. The press is logged,
-  and so is the first movement that throws in each drag.
+  and so is the first movement that throws in each drag. A handler that runs too long
+  counts as one that throws; see [Do something on a click](/docs/interaction/clicks/#behaviour)
+  for the limit.
 - **On a reload.** If the layout reloads in the middle of a drag, the drag does nothing
   more until you release the button. A reload that fails leaves the drag going.
 

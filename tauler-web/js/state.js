@@ -24,6 +24,9 @@
 const states = new Map()
 /** Moves whenever any value changes; a version is the clock at that change. */
 let clock = 0
+/** Where the clock stands: a handler that moved it changed a value. */
+export const stateClock = () => clock
+
 /**
  * Every change since `withState` began, or null: `[identity, key, slot before]` for a
  * key, and `[identity]` for a state a declaration made (`Undo` in `src/state.rs`).
