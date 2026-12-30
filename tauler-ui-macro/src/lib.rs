@@ -2,6 +2,7 @@ use proc_macro::TokenStream;
 use proc_macro2::TokenStream as TokenStream2;
 use quote::{format_ident, quote};
 use rstml::node::{Infallible, Node, NodeAttribute, NodeElement};
+use syn::ext::IdentExt;
 use syn::{FnArg, ItemFn, LitStr, Pat, Type};
 
 #[proc_macro_attribute]
@@ -107,6 +108,11 @@ fn gen_component(path: Option<LitStr>, func: ItemFn) -> TokenStream2 {
         })
         .collect();
 
+    let typed_props = params.iter().map(|(name, ty)| {
+        let name = name.unraw().to_string();
+        quote! { crate::typescript::Prop::new::<#ty>(#name) }
+    });
+
     let param_names: Vec<&syn::Ident> = params.iter().map(|(n, _)| n).collect();
 
     // Two bindings for one component, because there are two JavaScript engines to reach
@@ -157,6 +163,9 @@ fn gen_component(path: Option<LitStr>, func: ItemFn) -> TokenStream2 {
             fn render(props: #props_name) -> Self::Output {
                 let #props_name { #(#param_names),* } = props;
                 #(#stmts)*
+            }
+            fn props() -> ::std::vec::Vec<crate::typescript::Prop> {
+                ::std::vec![#(#typed_props),*]
             }
         }
 

@@ -182,6 +182,10 @@ pub const SCROLL_BAR_SHIM_JS: &str = r#"
     };
 "#;
 
+/// The props the shim reads, as TypeScript. Kept in step with it by a test in
+/// `crate::typescript`.
+pub const SCROLL_BAR_SHIM_PROPS: &str = "scroll_top?: number; content_height: number; viewport_height: number; on_change?: (value: number) => TaulerEvents; show_scrollbar?: boolean | null; class?: string | null";
+
 /// Puts both halves in place: the Rust renderer under `__ui_scroll_bar`, and the shim
 /// that `@ui/scroll-bar` actually exports.
 #[cfg(feature = "quickjs")]

@@ -2501,6 +2501,68 @@ mod tests {
         assert_eq!(result["children"][0], "hi");
     }
 
+    /// The TypeScript definitions are written by hand, so this holds them to the
+    /// runtime in both directions: every global a layout file can use is declared, and
+    /// nothing is declared that a layout file would not find.
+    #[test]
+    fn declares_every_global_a_layout_file_has() {
+        use std::collections::BTreeSet;
+
+        // Tauler's own shims call these; a layout file never does.
+        const INTERNAL: [&str; 2] = ["registerModule", "registerFigure"];
+
+        let engine: BTreeSet<String> = {
+            let runtime = rquickjs::Runtime::new().unwrap();
+            let context = rquickjs::Context::full(&runtime).unwrap();
+            context
+                .with(|ctx| ctx.eval::<Vec<String>, _>("Object.getOwnPropertyNames(globalThis)"))
+                .unwrap()
+                .into_iter()
+                .collect()
+        };
+
+        // The reconciler runtime, because it also has what only a Unit may call.
+        let layout = JsxEvaluator::new_reconciler(
+            r#"export default function render() {
+                return <root>{Object.getOwnPropertyNames(globalThis).join(" ")}</root>;
+            }"#,
+            serde_json::json!({ "screen_width": 1920 }),
+            None,
+            Default::default(),
+        )
+        .unwrap()
+        .eval(&std::collections::HashMap::new())
+        .unwrap()
+        .layout;
+        let provided: BTreeSet<&str> = layout["children"][0]
+            .as_str()
+            .unwrap()
+            .split(' ')
+            .filter(|name| !engine.contains(*name))
+            .filter(|name| !name.starts_with("__") && !INTERNAL.contains(name))
+            .collect();
+
+        let definitions = tauler_core::typescript::definitions();
+        let declared: BTreeSet<&str> = definitions
+            .lines()
+            .filter_map(|line| {
+                line.strip_prefix("declare function ")
+                    .or_else(|| line.strip_prefix("declare const "))
+            })
+            .filter_map(|rest| {
+                rest.split(|c: char| !c.is_alphanumeric() && c != '_' && c != '$')
+                    .next()
+            })
+            .collect();
+
+        let undeclared: Vec<_> = provided.difference(&declared).collect();
+        let nonexistent: Vec<_> = declared.difference(&provided).collect();
+        assert_eq!(
+            provided, declared,
+            "globals without a declaration: {undeclared:?}; declarations without a global: {nonexistent:?}"
+        );
+    }
+
     #[test]
     fn jsx_evaluator_returns_tag_props_and_children() {
         let result = eval(
