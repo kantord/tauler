@@ -11,6 +11,8 @@
 //! output name and its own surface ids and stays independent under `cargo test`'s
 //! default parallelism.
 
+use std::sync::Arc;
+
 use tauler::backdrop::{crop_for, Backdrop, ROOT_BG_KEY};
 use tauler::config::FontConfig;
 use tauler::layout::{SurfaceKind, SurfaceSpec};
@@ -80,15 +82,18 @@ fn backdrop_content() -> serde_json::Value {
     })
 }
 
-fn publish(output: &str, pixels: Vec<u8>) {
-    let frame = std::sync::Arc::new(pixels);
+/// Record a wallpaper frame. Nothing here can read it back, so it is there to sample
+/// only while the caller keeps it.
+#[must_use]
+fn publish(output: &str, pixels: Vec<u8>) -> Arc<Vec<u8>> {
+    let frame = Arc::new(pixels);
     tauler::backdrop::record_wallpaper(
         &spec(SurfaceKind::Wallpaper, "wall", output, 0, WALL, WALL),
         &frame,
         WALL,
         WALL,
     );
-    assert!(tauler::backdrop::hold(output));
+    frame
 }
 
 /// Render `p` exactly as the pipeline does: crop first, then render against it.
@@ -106,7 +111,7 @@ const GREEN: (u8, u8, u8) = (0, 255, 0);
 #[test]
 fn panel_over_the_right_half_of_the_wallpaper_renders_blue() {
     init_global_ctx(FontConfig::default());
-    publish("right-half", split_wallpaper_bgrx());
+    let _frame = publish("right-half", split_wallpaper_bgrx());
 
     // A 20x20 panel at x=60 sits entirely inside the blue half.
     let (rgb, backdrop) = render_panel(&panel("rh", "right-half", 60));
@@ -120,7 +125,7 @@ fn panel_over_the_right_half_of_the_wallpaper_renders_blue() {
 #[test]
 fn panel_over_the_left_half_of_the_wallpaper_renders_red() {
     init_global_ctx(FontConfig::default());
-    publish("left-half", split_wallpaper_bgrx());
+    let _frame = publish("left-half", split_wallpaper_bgrx());
 
     let (rgb, _) = render_panel(&panel("lh", "left-half", 0));
     assert_eq!(rgb, RED, "panel at x=0 must sample the red half");
@@ -129,7 +134,7 @@ fn panel_over_the_left_half_of_the_wallpaper_renders_red() {
 #[test]
 fn a_wallpaper_does_not_sample_itself() {
     init_global_ctx(FontConfig::default());
-    publish("self", split_wallpaper_bgrx());
+    let _frame = publish("self", split_wallpaper_bgrx());
     let wallpaper = spec(SurfaceKind::Wallpaper, "wall", "self", 0, WALL, WALL);
     assert!(
         crop_for(&wallpaper, (WALL, WALL)).is_none(),
@@ -144,7 +149,7 @@ fn a_wallpaper_does_not_sample_itself() {
 #[test]
 fn a_panel_on_an_output_with_no_wallpaper_renders_no_backdrop() {
     init_global_ctx(FontConfig::default());
-    publish("bare-neighbour", split_wallpaper_bgrx());
+    let _frame = publish("bare-neighbour", split_wallpaper_bgrx());
 
     // Render a panel that *does* have a backdrop first, so a stale `root-bg`
     // would be sitting there for the next render to pick up.
@@ -168,7 +173,7 @@ fn a_panel_on_an_output_with_no_wallpaper_renders_no_backdrop() {
 #[test]
 fn two_identical_panels_over_one_wallpaper_get_their_own_slices() {
     init_global_ctx(FontConfig::default());
-    publish("two-panels", split_wallpaper_bgrx());
+    let _frame = publish("two-panels", split_wallpaper_bgrx());
 
     // Same size, same content JSON, same output, same generation — only the
     // position differs, so the rect is the only thing keeping them apart.
@@ -188,13 +193,13 @@ fn two_identical_panels_over_one_wallpaper_get_their_own_slices() {
 #[test]
 fn a_wallpaper_change_re_renders_a_panel_whose_content_is_unchanged() {
     init_global_ctx(FontConfig::default());
-    publish("changing", split_wallpaper_bgrx());
+    let _frame = publish("changing", split_wallpaper_bgrx());
 
     let p = panel("restful", "changing", 0);
     let (before, first) = render_panel(&p);
     assert_eq!(before, RED, "starts on the red half");
 
-    publish("changing", green_wallpaper_bgrx());
+    let _frame = publish("changing", green_wallpaper_bgrx());
     let (after, second) = render_panel(&p);
 
     assert_ne!(
@@ -224,7 +229,7 @@ fn render_corner(p: &SurfaceSpec, content: &serde_json::Value) -> (u8, u8, u8) {
 #[test]
 fn an_absolute_backdrop_paints_over_a_later_in_flow_sibling() {
     init_global_ctx(FontConfig::default());
-    publish("paint-order", green_wallpaper_bgrx());
+    let _frame = publish("paint-order", green_wallpaper_bgrx());
 
     let content = serde_json::json!({
         "type": "div",
@@ -249,7 +254,7 @@ fn an_absolute_backdrop_paints_over_a_later_in_flow_sibling() {
 #[test]
 fn a_workspaces_frame_paints_over_its_own_backdrop() {
     init_global_ctx(FontConfig::default());
-    publish("frame", green_wallpaper_bgrx());
+    let _frame = publish("frame", green_wallpaper_bgrx());
 
     let wrapper = serde_json::json!({
         "type": "div",

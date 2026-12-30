@@ -1,6 +1,7 @@
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::sync::mpsc::Sender;
 
+use crate::backdrop::Backdrop;
 use crate::layout::{OutputInfo, Rect, SurfaceKind, SurfaceSpec};
 use crate::managed_set::{Lifecycle, OptativeSet, Reconcile, ReconcileErrors};
 use crate::presentation::{SurfaceCommand, SurfaceFrame};
@@ -22,20 +23,9 @@ pub struct SurfaceOutputs {
     /// Set by [`SurfaceSets::reconcile_all`] for the reconcile's duration so
     /// every repaint it requests carries it (ADR 0042); `None` between passes.
     pub trace: Option<Trace>,
-    /// The outputs whose wallpaper a panel shows in the current Pass. Only their
-    /// wallpapers are held for panels to sample. Set by [`SurfaceSets::reconcile_all`] like
-    /// `trace`; empty between passes.
-    pub shown_wallpapers: HashSet<String>,
 }
 
 impl SurfaceOutputs {
-    /// Whether a panel shows the wallpaper `spec` in the current Pass.
-    fn shows(&self, spec: &SurfaceSpec) -> bool {
-        spec.output
-            .as_ref()
-            .is_some_and(|output| self.shown_wallpapers.contains(output))
-    }
-
     /// Ask for a repaint and carry on. The pixels reach the presenter without
     /// coming back through here, and a newer request for the same surface
     /// replaces this one if it has not been drawn yet.
@@ -45,19 +35,35 @@ impl SurfaceOutputs {
             .map_err(|e| anyhow::anyhow!("render worker is gone: {e}"))
     }
 
-    /// Draw now and wait for the pixels.
-    ///
-    /// For the frames the pipeline cannot proceed without: a window needs a
-    /// picture before it can be created, a resize has to land with one, and a
-    /// wallpaper has to be held before the panels that sample it are
-    /// cropped against it. Blocking here is what the tick thread did anyway when
-    /// it drew these itself — the difference is that now there is one rasterizer
-    /// and therefore one cache.
     /// Tell the worker a target is gone, so it stops remembering one.
     fn forget(&self, id: &str) {
         let _ = self.jobs.send(RenderJob::Forget { id: id.to_string() });
     }
 
+    /// Read part of the wallpaper on `output` back from the display and wait for it.
+    ///
+    /// The presenter applies commands in order, so this sees the last wallpaper sent.
+    /// `None` if the backend cannot read it or the presenter is gone.
+    fn read_wallpaper(&self, output: &str, region: Rect) -> Option<Vec<u8>> {
+        let (reply, pixels) = std::sync::mpsc::channel();
+        self.commands
+            .send(SurfaceCommand::ReadWallpaper {
+                output: output.to_string(),
+                region,
+                reply,
+            })
+            .ok()?;
+        pixels.recv().ok()?
+    }
+
+    /// Draw now and wait for the pixels.
+    ///
+    /// For the frames the pipeline cannot proceed without: a window needs a
+    /// picture before it can be created, a resize has to land with one, and a
+    /// wallpaper has to be recorded before the panels that sample it are
+    /// cropped against it. Blocking here is what the tick thread did anyway when
+    /// it drew these itself — the difference is that now there is one rasterizer
+    /// and therefore one cache.
     fn render_now(&self, request: RenderRequest) -> Result<SurfaceFrame, anyhow::Error> {
         let (reply, frames) = std::sync::mpsc::channel();
         self.jobs
@@ -77,36 +83,56 @@ fn phys_size(spec: &SurfaceSpec) -> (u32, u32) {
     )
 }
 
-/// Everything the render worker needs to draw `spec`, and the backdrop
-/// generation it will be drawn against.
+/// Everything the render worker needs to draw `spec` over `backdrop`.
+fn request_over(
+    spec: &SurfaceSpec,
+    backdrop: Option<Backdrop>,
+    trace: Option<&Trace>,
+) -> RenderRequest {
+    let (width, height) = phys_size(spec);
+    RenderRequest {
+        id: spec.id.clone(),
+        content: spec.content.clone(),
+        width,
+        height,
+        dpr: spec.dpr,
+        backdrop,
+        trace: trace.cloned(),
+    }
+}
+
+/// [`request_over`] the wallpaper `spec` covers, and the generation of that
+/// wallpaper, or 0 for none.
 ///
 /// The crop happens here, on the tick thread, rather than in the worker: it is
 /// what `SurfaceState.backdrop` records, and a worker cropping for itself could
 /// draw against a wallpaper newer than the one the pipeline believes it drew
-/// against. Cropping costs ~0.5ms uncached and a refcount bump once cached.
-fn request_for(spec: &SurfaceSpec, trace: Option<&Trace>) -> (RenderRequest, u64) {
-    let (width, height) = phys_size(spec);
-    let backdrop = crate::backdrop::crop_for(spec, (width, height));
-    let generation = backdrop.as_ref().map(|b| b.generation).unwrap_or(0);
-    (
-        RenderRequest {
-            id: spec.id.clone(),
-            content: spec.content.clone(),
-            width,
-            height,
-            dpr: spec.dpr,
-            backdrop,
-            trace: trace.cloned(),
+/// against. A crop already kept costs a refcount bump. Otherwise this waits for the
+/// pixels, which at worst means drawing the wallpaper again. See
+/// [`crate::backdrop`].
+fn request_for(
+    spec: &SurfaceSpec,
+    output: &SurfaceOutputs,
+    trace: Option<&Trace>,
+) -> (RenderRequest, u64) {
+    let backdrop = crate::backdrop::crop_or_fetch(
+        spec,
+        phys_size(spec),
+        |name, region| output.read_wallpaper(name, region),
+        |wallpaper| {
+            let frame = output.render_now(request_over(wallpaper, None, None));
+            Some(frame.ok()?.pixels)
         },
-        generation,
-    )
+    );
+    let generation = backdrop.as_ref().map(|b| b.generation).unwrap_or(0);
+    (request_over(spec, backdrop, trace), generation)
 }
 
 /// Draw `spec` on the worker and wait for the pixels.
 ///
 /// Panels sample the wallpaper they cover, so a wallpaper's frame is recorded the
-/// moment it is drawn, and held if a panel shows it. The caller is blocked here until
-/// then, so the panels reconciled next sample this frame. See [`crate::backdrop`].
+/// moment it is drawn. The caller is blocked here until then, so the panels
+/// reconciled next sample this frame. See [`crate::backdrop`].
 ///
 /// Returns the backdrop generation the frame was drawn against so the caller can
 /// store it: that is the only record of *which* wallpaper these pixels show.
@@ -114,20 +140,12 @@ fn render_now(
     spec: &SurfaceSpec,
     output: &SurfaceOutputs,
 ) -> Result<(SurfaceFrame, u64), anyhow::Error> {
-    let (request, generation) = request_for(spec, None);
+    let (request, generation) = request_for(spec, output, None);
     let frame = output.render_now(request)?;
     if spec.kind == SurfaceKind::Wallpaper {
         crate::backdrop::record_wallpaper(spec, &frame.pixels, frame.width, frame.height);
-        if output.shows(spec) {
-            hold(spec);
-        }
     }
     Ok((frame, generation))
-}
-
-/// Hold the wallpaper `spec` for panels to sample, if its frame still exists.
-fn hold(spec: &SurfaceSpec) -> bool {
-    spec.output.as_deref().is_some_and(crate::backdrop::hold)
 }
 
 /// What the pipeline remembers about a surface between ticks.
@@ -238,17 +256,16 @@ impl Lifecycle for Surface {
         // same operation as first painting — so any change at all is one command.
         if new.kind == SurfaceKind::Wallpaper {
             if new != state.spec || pictures_changed {
+                if new.output != state.spec.output {
+                    // Panels on the output it left must stop showing it.
+                    crate::backdrop::forget(&state.spec);
+                }
                 let (frame, backdrop) = render_now(&new, output)?;
                 output.commands.send(SurfaceCommand::PaintWallpaper {
                     spec: new.clone(),
                     frame,
                 })?;
                 state.backdrop = backdrop;
-            } else if output.shows(&new) && !hold(&new) {
-                // A panel started showing this wallpaper and its frame is gone.
-                // The desktop already shows it, so draw it only for the panel to
-                // sample.
-                render_now(&new, output)?;
             }
             state.spec = new;
             state.output_rect = new_output_rect;
@@ -292,7 +309,7 @@ impl Lifecycle for Surface {
                 // worker sends itself. The request is guaranteed to be drawn or
                 // replaced by a newer one for this panel, so recording the
                 // generation now is not getting ahead of anything.
-                let (request, backdrop) = request_for(&new, output.trace.as_ref());
+                let (request, backdrop) = request_for(&new, output, output.trace.as_ref());
                 output.repaint(request)?;
                 state.backdrop = backdrop;
             }
@@ -331,41 +348,9 @@ pub struct SurfaceSets {
     panels: OptativeSet<Surface>,
 }
 
-/// The outputs whose wallpaper at least one panel shows.
-///
-/// This runs every Tick, so it searches only panels over a wallpaper, and stops
-/// at the first one per output that names it.
-fn shown_wallpapers(wallpapers: &[SurfaceSpec], panels: &[SurfaceSpec]) -> HashSet<String> {
-    wallpapers
-        .iter()
-        .filter_map(|w| w.output.as_ref())
-        .filter(|output| {
-            panels.iter().any(|p| {
-                p.output.as_ref() == Some(output) && crate::backdrop::names_root_bg(&p.content)
-            })
-        })
-        .cloned()
-        .collect()
-}
-
 impl SurfaceSets {
     pub fn new() -> Self {
         Self::default()
-    }
-
-    /// Release each wallpaper of this set that no panel shows any more.
-    ///
-    /// Goes by where the wallpapers were as of the last Pass, so one that moved to
-    /// another output does not keep its pixels alive on the old one. Outputs that are not this
-    /// set's are left alone: the registry is process-wide.
-    fn release_unshown(&self, shown: &HashSet<String>) {
-        for (_, state) in self.wallpapers.iter() {
-            if let Some(output) = state.spec.output.as_deref() {
-                if !shown.contains(output) {
-                    crate::backdrop::release(output);
-                }
-            }
-        }
     }
 
     /// Reconcile the whole desired surface set: wallpapers, then panels.
@@ -387,8 +372,6 @@ impl SurfaceSets {
             .into_iter()
             .partition(|s| s.kind == SurfaceKind::Wallpaper);
         output.trace = trace;
-        output.shown_wallpapers = shown_wallpapers(&wallpapers, &panels);
-        self.release_unshown(&output.shown_wallpapers);
         let mut errors =
             self.wallpapers
                 .reconcile(wallpapers.into_iter().map(Surface), output_map, output);
@@ -397,7 +380,6 @@ impl SurfaceSets {
                 .reconcile(panels.into_iter().map(Surface), output_map, output),
         );
         output.trace = None;
-        output.shown_wallpapers.clear();
         errors
     }
 
@@ -450,7 +432,8 @@ impl SurfaceSets {
 #[cfg(test)]
 mod tests {
     use super::{resolve_output_rect, Surface, SurfaceOutputs, SurfaceSets, SurfaceState};
-    use crate::layout::SurfaceSpec;
+    use crate::backdrop::Backdrop;
+    use crate::layout::{Rect, SurfaceSpec};
     use crate::managed_set::Lifecycle;
     use crate::presentation::{SurfaceCommand, SurfaceFrame};
     use crate::render::worker::{RenderJob, RenderRequest};
@@ -460,44 +443,129 @@ mod tests {
     /// A surface a `Now` job drew: its id and the generation of its backdrop, if any.
     type Drawn = (String, Option<u64>);
 
-    /// Outputs wired to a stand-in for the worker, plus both receiving ends.
+    /// The commands a reconcile sent, less the wallpaper reads.
     ///
-    /// The stand-in answers a `Now` job with a blank frame of the right size and
-    /// hands every repaint request to the test instead of drawing it. What these
-    /// tests are about is which surface asks for what, so real pixels would only
-    /// make them slower and drag the font stack in.
+    /// They cross the stand-in presenter's thread on their way here, so
+    /// [`Commands::try_iter`] first waits for that thread to catch up.
+    struct Commands {
+        to_presenter: std::sync::mpsc::Sender<SurfaceCommand>,
+        passed_on: std::sync::mpsc::Receiver<SurfaceCommand>,
+    }
+
+    /// The output of the read [`Commands::try_iter`] waits on. No test names it.
+    const CATCH_UP: &str = "catch-up";
+
+    impl Commands {
+        /// Every command sent before this call.
+        fn try_iter(&self) -> std::sync::mpsc::TryIter<'_, SurfaceCommand> {
+            // Commands are handled in order, so once this read is answered, all
+            // that were sent before it have been passed on.
+            let (reply, caught_up) = std::sync::mpsc::channel();
+            self.to_presenter
+                .send(SurfaceCommand::ReadWallpaper {
+                    output: CATCH_UP.into(),
+                    region: Rect {
+                        x: 0,
+                        y: 0,
+                        width: 0,
+                        height: 0,
+                    },
+                    reply,
+                })
+                .expect("the stand-in presenter is running");
+            let _ = caught_up.recv();
+            self.passed_on.try_iter()
+        }
+    }
+
+    /// Outputs wired to stand-ins for the worker and the presenter, plus the
+    /// receiving ends.
+    struct TestOutputs {
+        outputs: SurfaceOutputs,
+        commands: Commands,
+        repaints: std::sync::mpsc::Receiver<RenderRequest>,
+        /// The surfaces drawn by a `Now` job.
+        drawn: std::sync::mpsc::Receiver<Drawn>,
+        /// The backdrops those surfaces were drawn over.
+        backdrops: std::sync::mpsc::Receiver<Backdrop>,
+        /// The wallpaper reads asked of the presenter: output and region.
+        reads: std::sync::mpsc::Receiver<(String, Rect)>,
+    }
+
     #[allow(clippy::type_complexity)]
     fn test_outputs() -> (
         SurfaceOutputs,
-        std::sync::mpsc::Receiver<SurfaceCommand>,
+        Commands,
         std::sync::mpsc::Receiver<RenderRequest>,
     ) {
-        let (outputs, command_rx, repaint_rx, _drawn) = test_outputs_with_drawn();
-        (outputs, command_rx, repaint_rx)
+        let (outputs, commands, repaints, _drawn) = test_outputs_with_drawn();
+        (outputs, commands, repaints)
     }
 
     /// [`test_outputs`], plus the surfaces drawn by a `Now` job.
-    ///
-    /// Each is logged before its reply, so after a reconcile `try_iter` has them
-    /// all. The stand-in keeps no frame it sends, so a test that drops its
-    /// commands drops the frames too.
     #[allow(clippy::type_complexity)]
     fn test_outputs_with_drawn() -> (
         SurfaceOutputs,
-        std::sync::mpsc::Receiver<SurfaceCommand>,
+        Commands,
         std::sync::mpsc::Receiver<RenderRequest>,
         std::sync::mpsc::Receiver<Drawn>,
     ) {
+        let t = test_outputs_reading(|_| None);
+        (t.outputs, t.commands, t.repaints, t.drawn)
+    }
+
+    /// Outputs whose stand-in presenter answers a wallpaper read with `read`.
+    ///
+    /// The stand-in worker answers a `Now` job with a blank frame of the right size
+    /// and hands every repaint request to the test instead of drawing it. What these
+    /// tests are about is which surface asks for what, so real pixels would only
+    /// make them slower and drag the font stack in.
+    ///
+    /// Draws and reads are logged before their reply, so after a reconcile
+    /// `try_iter` has them all. The stand-ins keep no frame, so a test that drops
+    /// its commands drops the frames too.
+    fn test_outputs_reading(
+        mut read: impl FnMut(Rect) -> Option<Vec<u8>> + Send + 'static,
+    ) -> TestOutputs {
         let (commands, command_rx) = std::sync::mpsc::channel::<SurfaceCommand>();
+        let (pass_on, passed_on) = std::sync::mpsc::channel::<SurfaceCommand>();
+        let (log_read, reads) = std::sync::mpsc::channel();
+        let to_presenter = commands.clone();
+        // A reconcile waits for the answer to a read, so it comes from a thread.
+        std::thread::spawn(move || {
+            for command in command_rx {
+                match command {
+                    SurfaceCommand::ReadWallpaper { output, reply, .. } if output == CATCH_UP => {
+                        let _ = reply.send(None);
+                    }
+                    SurfaceCommand::ReadWallpaper {
+                        output,
+                        region,
+                        reply,
+                    } => {
+                        let _ = log_read.send((output, region));
+                        let _ = reply.send(read(region));
+                    }
+                    other => {
+                        let _ = pass_on.send(other);
+                    }
+                }
+            }
+        });
+
         let (jobs, job_rx) = std::sync::mpsc::channel::<RenderJob>();
         let (repaints, repaint_rx) = std::sync::mpsc::channel::<RenderRequest>();
         let (drawn, drawn_rx) = std::sync::mpsc::channel::<Drawn>();
+        let (backdrops, backdrop_rx) = std::sync::mpsc::channel::<Backdrop>();
         std::thread::spawn(move || {
             while let Ok(job) = job_rx.recv() {
                 match job {
                     RenderJob::Now { request, reply } => {
-                        let backdrop = request.backdrop.as_ref().map(|b| b.generation);
-                        let _ = drawn.send((request.id.clone(), backdrop));
+                        let generation = request.backdrop.as_ref().map(|b| b.generation);
+                        let _ = drawn.send((request.id.clone(), generation));
+                        if let Some(backdrop) = request.backdrop {
+                            let _ = backdrops.send(backdrop);
+                        }
                         let _ = reply.send(SurfaceFrame {
                             pixels: Arc::new(vec![
                                 0u8;
@@ -517,17 +585,21 @@ mod tests {
                 }
             }
         });
-        (
-            SurfaceOutputs {
+        TestOutputs {
+            outputs: SurfaceOutputs {
                 commands,
                 jobs,
                 trace: None,
-                shown_wallpapers: Default::default(),
             },
-            command_rx,
-            repaint_rx,
-            drawn_rx,
-        )
+            commands: Commands {
+                to_presenter,
+                passed_on,
+            },
+            repaints: repaint_rx,
+            drawn: drawn_rx,
+            backdrops: backdrop_rx,
+            reads,
+        }
     }
 
     /// The repaints the stand-in has forwarded, waiting briefly for the first.
@@ -774,6 +846,7 @@ mod tests {
                     SurfaceCommand::Delete { .. } => "Delete",
                     SurfaceCommand::UpdatePicture { .. } => "UpdatePicture",
                     SurfaceCommand::PaintWallpaper { .. } => "PaintWallpaper",
+                    SurfaceCommand::ReadWallpaper { .. } => "ReadWallpaper",
                     SurfaceCommand::Shutdown => "Shutdown",
                 })
                 .collect::<Vec<_>>()
@@ -791,6 +864,7 @@ mod tests {
                     SurfaceCommand::Delete { .. } => "Delete",
                     SurfaceCommand::UpdatePicture { .. } => "UpdatePicture",
                     SurfaceCommand::PaintWallpaper { .. } => "PaintWallpaper",
+                    SurfaceCommand::ReadWallpaper { .. } => "ReadWallpaper",
                     SurfaceCommand::Shutdown => "Shutdown",
                 })
                 .collect::<Vec<_>>()
@@ -807,6 +881,7 @@ mod tests {
                     SurfaceCommand::Delete { .. } => "Delete",
                     SurfaceCommand::UpdatePicture { .. } => "UpdatePicture",
                     SurfaceCommand::PaintWallpaper { .. } => "PaintWallpaper",
+                    SurfaceCommand::ReadWallpaper { .. } => "ReadWallpaper",
                     SurfaceCommand::Shutdown => "Shutdown",
                 })
                 .collect::<Vec<_>>()
@@ -927,13 +1002,18 @@ mod tests {
         serde_json::json!({ "type": "img", "src": crate::backdrop::ROOT_BG_KEY })
     }
 
-    /// The generation of the wallpaper held for `output`, or 0 for none, as a
-    /// panel naming root-bg sees it.
-    fn published_generation(output: &str) -> u64 {
-        let mut probe = make_spec_data("probe");
-        probe.output = Some(output.into());
-        probe.content = root_bg_img();
-        crate::backdrop::generation_for(&probe)
+    /// How many wallpaper frames were sent, and how many of them are still alive
+    /// once the presenter has dropped them.
+    fn wallpaper_frames_kept(commands: &Commands) -> (usize, usize) {
+        let sent: Vec<_> = commands
+            .try_iter()
+            .filter_map(|c| match c {
+                SurfaceCommand::PaintWallpaper { frame, .. } => Some(Arc::downgrade(&frame.pixels)),
+                _ => None,
+            })
+            .collect();
+        let kept = sent.iter().filter(|f| f.upgrade().is_some()).count();
+        (sent.len(), kept)
     }
 
     /// A panel and a wallpaper on `output`. The registry is process-wide, so
@@ -1000,10 +1080,10 @@ mod tests {
         );
     }
 
-    /// If no panel on the Screen names root-bg, the wallpaper's pixels are not
-    /// kept, and the wallpaper appearing or changing repaints no panel.
+    /// If no panel on the Screen names root-bg, the wallpaper appearing or changing
+    /// repaints no panel.
     #[test]
-    fn a_wallpaper_no_panel_names_is_not_published_and_repaints_no_panel() {
+    fn a_wallpaper_no_panel_names_repaints_no_panel() {
         let (mut tx, rx, repaints) = test_outputs();
         let mut sets = SurfaceSets::new();
         let mut ctx = HashMap::new();
@@ -1025,11 +1105,6 @@ mod tests {
             .filter(|c| matches!(c, SurfaceCommand::PaintWallpaper { .. }))
             .count();
         assert_eq!(paints, 2, "the desktop itself still shows both wallpapers");
-        assert_eq!(
-            published_generation("UNNAMED"),
-            0,
-            "no panel names root-bg, so nothing must be published"
-        );
         assert!(
             repaints
                 .recv_timeout(std::time::Duration::from_millis(200))
@@ -1054,11 +1129,6 @@ mod tests {
             None,
         );
         let _ = rx.try_iter().count();
-        assert_eq!(
-            published_generation("STARTS"),
-            0,
-            "precondition: nothing is published before a panel names root-bg"
-        );
 
         panel.content = serde_json::json!({
             "type": "container",
@@ -1082,49 +1152,57 @@ mod tests {
         );
     }
 
-    /// The pixels stay while any panel on the Screen names root-bg and go with
-    /// the last one, whether it changes its content or leaves the layout.
+    /// A 4K frame is 32 MB, so even a wallpaper that a panel shows must not be kept
+    /// alive once the backend drops it. The panel has its own slice.
     #[test]
-    fn a_wallpaper_is_unpublished_once_the_last_panel_naming_it_stops() {
-        let (mut tx, _rx, _repaints) = test_outputs();
+    fn a_wallpaper_a_panel_shows_is_not_kept_alive() {
+        let mut t = test_outputs_reading(|region| Some(read_painted(region)));
         let mut sets = SurfaceSets::new();
-        let mut ctx = HashMap::new();
-        let (plain, wallpaper) = panel_over_wallpaper("STOPS");
-        let mut naming = plain.clone();
-        naming.content = root_bg_img();
-        let mut other = naming.clone();
-        other.id = "STOPS-other".into();
+        let (mut panel, wallpaper) = panel_over_wallpaper("SHOWN");
+        panel.content = root_bg_img();
 
-        let mut generation_after = |specs: Vec<SurfaceSpec>| {
-            sets.reconcile_all(specs, &mut ctx, &mut tx, None);
-            published_generation("STOPS")
-        };
+        sets.reconcile_all(
+            vec![panel, wallpaper],
+            &mut HashMap::new(),
+            &mut t.outputs,
+            None,
+        );
 
-        assert_ne!(
-            generation_after(vec![naming.clone(), other.clone(), wallpaper.clone()]),
-            0,
-            "precondition: published while panels name it"
+        assert!(
+            t.backdrops.try_iter().next().is_some(),
+            "precondition: the panel shows the wallpaper"
         );
-        assert_ne!(
-            generation_after(vec![naming.clone(), wallpaper.clone()]),
-            0,
-            "one panel left, but another still names it"
-        );
-        assert_eq!(
-            generation_after(vec![plain.clone(), wallpaper.clone()]),
-            0,
-            "the last panel stopped naming it"
-        );
-        assert_ne!(
-            generation_after(vec![naming, wallpaper.clone()]),
-            0,
-            "a panel names it again"
-        );
-        assert_eq!(
-            generation_after(vec![wallpaper]),
-            0,
-            "the last panel naming it left the layout"
-        );
+        assert_eq!(wallpaper_frames_kept(&t.commands), (1, 0));
+    }
+
+    /// A panel stops showing a wallpaper that moved to another output or left the
+    /// layout.
+    #[test]
+    fn a_panel_loses_its_backdrop_when_the_wallpaper_leaves_its_output() {
+        for leave in ["moved", "deleted"] {
+            let output = format!("LEFT-{leave}");
+            let (mut tx, _rx, repaints) = test_outputs();
+            let mut sets = SurfaceSets::new();
+            let mut ctx = HashMap::new();
+            let (mut panel, mut wallpaper) = panel_over_wallpaper(&output);
+            panel.content = root_bg_img();
+            let shown = vec![panel.clone(), wallpaper.clone()];
+            sets.reconcile_all(shown, &mut ctx, &mut tx, None);
+
+            wallpaper.output = Some(format!("{output}-elsewhere"));
+            let mut left = vec![panel, wallpaper];
+            if leave == "deleted" {
+                left.pop();
+            }
+            sets.reconcile_all(left, &mut ctx, &mut tx, None);
+
+            let requests = repaints_of(&repaints);
+            assert!(
+                matches!(requests.as_slice(), [r] if r.backdrop.is_none()),
+                "{leave}: expected one repaint without a backdrop, got {}",
+                requests.len()
+            );
+        }
     }
 
     /// The Wayland and macOS backends keep a wallpaper's frame while it is on
@@ -1172,8 +1250,8 @@ mod tests {
         );
     }
 
-    /// The X11 backend does not keep a wallpaper's frame. With no frame left to
-    /// sample, the wallpaper is drawn again so the popup still gets its backdrop.
+    /// With no frame left to sample and none to read back from the display, the
+    /// wallpaper is drawn again so the popup still gets its backdrop.
     #[test]
     fn a_popup_over_a_wallpaper_whose_frame_is_gone_draws_the_wallpaper_again() {
         let (mut tx, rx, _repaints, drawn) = test_outputs_with_drawn();
@@ -1202,6 +1280,249 @@ mod tests {
             ),
             "expected the wallpaper, then the popup with a backdrop; got {opened:?}"
         );
+    }
+
+    /// The colour of the pixel at `(x, y)` on the painted wallpaper, as RGB.
+    fn painted_rgb(x: i32, y: i32) -> [u8; 3] {
+        [255 - x as u8, y as u8, x as u8]
+    }
+
+    /// What a presenter that can read the painted wallpaper answers for `region`.
+    fn read_painted(region: Rect) -> Vec<u8> {
+        let (x0, y0) = (region.x as i32, region.y as i32);
+        (y0..y0 + region.height as i32)
+            .flat_map(|y| (x0..x0 + region.width as i32).map(move |x| painted_rgb(x, y)))
+            // The fourth byte is unused, so it must not end up as the alpha.
+            .flat_map(|[r, g, b]| [b, g, r, 7])
+            .collect()
+    }
+
+    /// A backdrop's pixels, as RGBA.
+    fn backdrop_pixels(backdrop: &Backdrop) -> &[u8] {
+        match &backdrop.image {
+            takumi::prelude::ImageSource::Bitmap(bitmap) => bitmap.data(),
+            _ => panic!("a backdrop is a bitmap"),
+        }
+    }
+
+    /// The X11 backend drops a wallpaper's frame once it is on the display. A popup
+    /// opening over it gets its slice read back from there, so the wallpaper is not
+    /// drawn again.
+    #[test]
+    fn a_popup_over_a_wallpaper_whose_frame_is_gone_reads_its_slice_back() {
+        let mut t = test_outputs_reading(|region| Some(read_painted(region)));
+        let mut sets = SurfaceSets::new();
+        let mut ctx = HashMap::new();
+        let (mut popup, mut wallpaper) = panel_over_wallpaper("READ");
+        popup.content = root_bg_img();
+        // Away from the origin and at 2x, so the region can only be right if it is
+        // in physical pixels and relative to the wallpaper.
+        (wallpaper.x, wallpaper.y, wallpaper.dpr) = (1920, 10, 2.0);
+        (popup.x, popup.y, popup.dpr) = (20, 35, 2.0);
+        (popup.width, popup.height) = (40, 30);
+        let region = Rect {
+            x: 40,
+            y: 70,
+            width: 80,
+            height: 60,
+        };
+
+        sets.reconcile_all(vec![wallpaper.clone()], &mut ctx, &mut t.outputs, None);
+        // Counting the commands drops them, and the frame with them.
+        let _ = t.commands.try_iter().count();
+        let _ = t.drawn.try_iter().count();
+
+        let mut drawn_after = |specs: Vec<SurfaceSpec>| {
+            sets.reconcile_all(specs, &mut ctx, &mut t.outputs, None);
+            t.drawn.try_iter().collect::<Vec<Drawn>>()
+        };
+
+        let opened = drawn_after(vec![popup.clone(), wallpaper.clone()]);
+        assert!(
+            matches!(opened.as_slice(), [(id, Some(_))] if *id == popup.id),
+            "only the popup must be drawn, with a backdrop; got {opened:?}"
+        );
+        assert_eq!(
+            t.reads.try_iter().collect::<Vec<_>>(),
+            vec![("READ".to_string(), region)],
+            "only the popup's slice must be read"
+        );
+        let expected: Vec<u8> = read_painted(region)
+            .chunks(4)
+            .flat_map(|p| [p[2], p[1], p[0], 0xFF])
+            .collect();
+        let backdrop = t.backdrops.try_iter().next().expect("the popup has one");
+        assert!(
+            backdrop_pixels(&backdrop) == expected,
+            "the backdrop must hold the pixels read back"
+        );
+
+        assert_eq!(
+            drawn_after(vec![wallpaper.clone()]),
+            vec![],
+            "closing the popup draws nothing"
+        );
+        assert_eq!(
+            drawn_after(vec![popup, wallpaper]),
+            opened,
+            "reopening must draw only the popup, over the same generation"
+        );
+    }
+
+    /// If the slice cannot be read back, the wallpaper is drawn again, once. It is
+    /// the picture already on the desktop, so it keeps its generation.
+    #[test]
+    fn a_wallpaper_drawn_again_because_it_cannot_be_read_keeps_its_generation() {
+        let mut t = test_outputs_reading(|_| None);
+        let mut sets = SurfaceSets::new();
+        let mut ctx = HashMap::new();
+        let (mut popup, wallpaper) = panel_over_wallpaper("UNREADABLE");
+        popup.content = root_bg_img();
+
+        sets.reconcile_all(vec![wallpaper.clone()], &mut ctx, &mut t.outputs, None);
+        let _ = t.commands.try_iter().count();
+        let _ = t.drawn.try_iter().count();
+
+        let mut drawn_after = |specs: Vec<SurfaceSpec>| {
+            sets.reconcile_all(specs, &mut ctx, &mut t.outputs, None);
+            t.drawn.try_iter().collect::<Vec<Drawn>>()
+        };
+
+        let open = vec![popup.clone(), wallpaper.clone()];
+        let opened = drawn_after(open.clone());
+        assert!(
+            matches!(
+                opened.as_slice(),
+                [(first, None), (second, Some(_))]
+                    if *first == wallpaper.id && *second == popup.id
+            ),
+            "expected the wallpaper, then the popup with a backdrop; got {opened:?}"
+        );
+        assert_eq!(
+            t.reads.try_iter().count(),
+            1,
+            "reading it back must be tried first"
+        );
+
+        assert_eq!(
+            drawn_after(open.clone()),
+            vec![],
+            "nothing changed, so nothing must be drawn"
+        );
+        assert!(
+            t.repaints
+                .recv_timeout(std::time::Duration::from_millis(200))
+                .is_err(),
+            "nothing changed, so nothing must be repainted"
+        );
+
+        drawn_after(vec![wallpaper]);
+        assert_eq!(
+            drawn_after(open),
+            opened,
+            "the wallpaper is the same picture, so its generation must be too"
+        );
+    }
+
+    /// A panel already open over the wallpaper shows the same picture as the one
+    /// drawn again for a popup, so it is left alone.
+    #[test]
+    fn a_wallpaper_drawn_again_for_a_popup_does_not_repaint_an_open_panel() {
+        let mut readable = true;
+        let mut t = test_outputs_reading(move |region| {
+            std::mem::replace(&mut readable, false).then(|| read_painted(region))
+        });
+        let mut sets = SurfaceSets::new();
+        let mut ctx = HashMap::new();
+        let (mut panel, wallpaper) = panel_over_wallpaper("READ-ONCE");
+        panel.content = root_bg_img();
+        let mut popup = panel.clone();
+        popup.id = "READ-ONCE-popup".into();
+        popup.y = 40;
+
+        sets.reconcile_all(vec![wallpaper.clone()], &mut ctx, &mut t.outputs, None);
+        let _ = t.commands.try_iter().count();
+        let _ = t.drawn.try_iter().count();
+
+        let mut drawn_after = |specs: Vec<SurfaceSpec>| {
+            sets.reconcile_all(specs, &mut ctx, &mut t.outputs, None);
+            t.drawn.try_iter().collect::<Vec<Drawn>>()
+        };
+
+        let opened = drawn_after(vec![panel.clone(), wallpaper.clone()]);
+        assert!(
+            matches!(opened.as_slice(), [(id, Some(_))] if *id == panel.id),
+            "precondition: the panel's slice is read back; got {opened:?}"
+        );
+        let all = vec![panel, popup.clone(), wallpaper.clone()];
+        assert_eq!(
+            drawn_after(all.clone()),
+            vec![(wallpaper.id, None), (popup.id, opened[0].1)],
+            "expected the wallpaper, then the popup over the panel's generation"
+        );
+        assert_eq!(drawn_after(all), vec![], "nothing changed since");
+        assert!(
+            t.repaints
+                .recv_timeout(std::time::Duration::from_millis(200))
+                .is_err(),
+            "the open panel shows the same wallpaper, so it must not be repainted"
+        );
+    }
+
+    /// Only the part of a popup that lies on the wallpaper is read back. The rest
+    /// of its backdrop is transparent.
+    #[test]
+    fn a_popup_partly_off_the_wallpaper_reads_only_the_part_on_it() {
+        // Popups of 100x30 over a wallpaper of 100x100.
+        let bottom_right = Rect {
+            x: 60,
+            y: 80,
+            width: 40,
+            height: 20,
+        };
+        let top_left = Rect {
+            x: 0,
+            y: 0,
+            width: 70,
+            height: 20,
+        };
+        for (output, x, y, region) in [
+            ("OFF-BOTTOM-RIGHT", 60, 80, bottom_right),
+            ("OFF-TOP-LEFT", -30, -10, top_left),
+        ] {
+            let mut t = test_outputs_reading(|region| Some(read_painted(region)));
+            let mut sets = SurfaceSets::new();
+            let mut ctx = HashMap::new();
+            let (mut popup, wallpaper) = panel_over_wallpaper(output);
+            popup.content = root_bg_img();
+            (popup.x, popup.y) = (x, y);
+
+            sets.reconcile_all(vec![wallpaper.clone()], &mut ctx, &mut t.outputs, None);
+            let _ = t.commands.try_iter().count();
+            sets.reconcile_all(vec![popup, wallpaper], &mut ctx, &mut t.outputs, None);
+
+            assert_eq!(
+                t.reads.try_iter().collect::<Vec<_>>(),
+                vec![(output.to_string(), region)],
+                "{output}: only the part on the wallpaper must be read"
+            );
+            let expected: Vec<u8> = (y..y + 30)
+                .flat_map(|y| (x..x + 100).map(move |x| (x, y)))
+                .flat_map(|(x, y)| {
+                    if (0..100).contains(&x) && (0..100).contains(&y) {
+                        let [r, g, b] = painted_rgb(x, y);
+                        [r, g, b, 0xFF]
+                    } else {
+                        [0; 4]
+                    }
+                })
+                .collect();
+            let backdrop = t.backdrops.try_iter().next().expect("the popup has one");
+            assert!(
+                backdrop_pixels(&backdrop) == expected,
+                "{output}: the backdrop must be transparent off the wallpaper"
+            );
+        }
     }
 
     /// A wallpaper that changes while the popup is closed is sampled as it is now.

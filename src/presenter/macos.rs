@@ -243,6 +243,10 @@ impl MacPresenter {
                     present(panel, &frame, &spec.id);
                 }
             }
+            // A wallpaper's window keeps its frame, so the pipeline never needs this.
+            SurfaceCommand::ReadWallpaper { reply, .. } => {
+                let _ = reply.send(None);
+            }
             SurfaceCommand::Shutdown => {
                 unreachable!("Shutdown is intercepted by drain_commands before apply is called")
             }

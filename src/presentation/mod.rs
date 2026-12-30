@@ -55,6 +55,18 @@ pub enum SurfaceCommand {
         spec: SurfaceSpec,
         frame: SurfaceFrame,
     },
+    /// Read part of the wallpaper on `output` back from the display.
+    ///
+    /// Commands are applied in order, so this sees the last wallpaper sent before
+    /// it. The sender waits for the reply; a dropped one means `None`.
+    ReadWallpaper {
+        output: String,
+        /// Physical pixels from the wallpaper's top left, clipped to the wallpaper.
+        region: crate::layout::Rect,
+        /// Tightly packed BGRX, `region.width * region.height * 4` bytes, or `None`
+        /// if this backend cannot read it.
+        reply: std::sync::mpsc::Sender<Option<Vec<u8>>>,
+    },
     Shutdown,
 }
 
@@ -280,6 +292,13 @@ impl<DM: DisplayManager> Presenter<DM> {
             }
             SurfaceCommand::PaintWallpaper { spec, frame } => {
                 dm.paint_wallpaper(&spec, &frame)?;
+            }
+            SurfaceCommand::ReadWallpaper {
+                output,
+                region,
+                reply,
+            } => {
+                let _ = reply.send(dm.read_wallpaper(&output, region));
             }
             SurfaceCommand::Shutdown => {
                 unreachable!("Shutdown is intercepted by drain_commands before apply is called")

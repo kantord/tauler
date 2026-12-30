@@ -653,7 +653,6 @@ fn spawn_render_worker(command_tx: mpsc::Sender<SurfaceCommand>) -> SurfaceOutpu
         commands,
         jobs,
         trace: None,
-        shown_wallpapers: Default::default(),
     }
 }
 
@@ -2093,7 +2092,9 @@ mod tests {
     ///
     /// These tests are about which surfaces a layout produces, so the repaint
     /// requests are of no interest here — `src/surface` is where what gets asked
-    /// for is checked.
+    /// for is checked. Nothing answers a `ReadWallpaper`, so a panel naming
+    /// `tauler:root-bg` over a `<wallpaper>` would wait forever once the commands
+    /// were drained.
     fn test_outputs() -> (SurfaceOutputs, mpsc::Receiver<SurfaceCommand>) {
         let (commands, command_rx) = mpsc::channel::<SurfaceCommand>();
         let (jobs, job_rx) = mpsc::channel::<RenderJob>();
@@ -2118,7 +2119,6 @@ mod tests {
                 commands,
                 jobs,
                 trace: None,
-                shown_wallpapers: Default::default(),
             },
             command_rx,
         )

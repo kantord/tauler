@@ -27,7 +27,7 @@ use x11rb::{
 };
 
 use crate::display_manager::DisplayManager;
-use crate::layout::{surface_origin, OutputInfo, SurfaceSpec};
+use crate::layout::{surface_origin, OutputInfo, Rect, SurfaceSpec};
 use crate::presentation::SurfaceFrame;
 
 const XRESOURCES_PROP_MAX_LEN: u32 = 65536;
@@ -362,6 +362,10 @@ impl DisplayManager for X11PanelContext {
         frame: &SurfaceFrame,
     ) -> Result<(), anyhow::Error> {
         self.paint_wallpaper_impl(spec, frame)
+    }
+
+    fn read_wallpaper(&mut self, output: &str, region: Rect) -> Option<Vec<u8>> {
+        self.read_wallpaper_impl(output, region)
     }
 
     fn flush(&mut self) {

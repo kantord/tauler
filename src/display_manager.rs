@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use crate::layout::SurfaceSpec;
+use crate::layout::{Rect, SurfaceSpec};
 use crate::presentation::SurfaceFrame;
 
 pub trait DisplayManager {
@@ -38,6 +38,15 @@ pub trait DisplayManager {
             "<wallpaper id=\"{}\"> is not supported by this display backend",
             spec.id
         )
+    }
+
+    /// Read `region` of the wallpaper last painted on `output` back from the display.
+    ///
+    /// `region` is in physical pixels from that wallpaper's top left. The answer is
+    /// tightly packed BGRX, `region.width * region.height * 4` bytes, or `None` if
+    /// there is nothing to read. Default: this backend cannot read it.
+    fn read_wallpaper(&mut self, _output: &str, _region: Rect) -> Option<Vec<u8>> {
+        None
     }
 
     /// Drop whatever the backend holds for the wallpaper `id` (e.g. a Wayland
