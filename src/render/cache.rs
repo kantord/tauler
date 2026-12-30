@@ -19,26 +19,25 @@
 //! arrives, the pixels are not. The stamp covers only the content's own
 //! Pictures, so a frame that shows none never misses because some other
 //! Picture changed — see [`super::picture`].
+//!
+//! The limit is on bytes, not on the number of frames: one full-height sidebar
+//! takes as much memory as many small panels. The least recently used frames go
+//! first.
 
+use std::collections::VecDeque;
 use std::sync::Arc;
 
-use cached::{Cached, LruCache};
-
 use super::worker::RenderRequest;
+use crate::config::MemoryConfig;
 use crate::layout::Rect;
 
-/// How many frames to keep. A bar has a handful of panels and each entry is a
-/// whole framebuffer, so this trades memory for the repaints that repeat.
-const CAPACITY: usize = 6;
-
 /// What makes two renders the same render.
-#[derive(Clone, PartialEq, Eq, Hash)]
+#[derive(PartialEq)]
 struct FrameKey {
     content: String,
     width: u32,
     height: u32,
-    /// `f32` is not `Hash`; its bits are.
-    dpr_bits: u32,
+    dpr: f32,
     backdrop: Option<(u64, Rect)>,
     /// 0 when the content names no Picture; otherwise a hash of the
     /// `(key, entry generation)` of each Picture it names, read before the
@@ -52,15 +51,33 @@ impl FrameKey {
             content: json_canon::to_string(&request.content).unwrap_or_default(),
             width: request.width,
             height: request.height,
-            dpr_bits: request.dpr.to_bits(),
+            dpr: request.dpr,
             backdrop: request.backdrop.as_ref().map(|b| (b.generation, b.rect)),
             pictures: super::picture::frame_stamp(&request.content),
         }
     }
 }
 
+struct Entry {
+    key: FrameKey,
+    pixels: Arc<Vec<u8>>,
+}
+
+impl Entry {
+    /// What this entry counts for against the limit: the pixels, and the tree
+    /// the key holds as a string.
+    fn bytes(&self) -> usize {
+        self.pixels.len() + self.key.content.len()
+    }
+}
+
 pub struct FrameCache {
-    store: LruCache<FrameKey, Arc<Vec<u8>>>,
+    /// Least recently used first. Searched from the back; there are few enough
+    /// frames that a map would gain nothing.
+    entries: VecDeque<Entry>,
+    /// The sum of [`Entry::bytes`] over `entries`, never more than `max_bytes`.
+    total_bytes: usize,
+    max_bytes: usize,
 }
 
 impl Default for FrameCache {
@@ -70,20 +87,56 @@ impl Default for FrameCache {
 }
 
 impl FrameCache {
+    /// A cache with the limit a layout file gets when it sets none.
     pub fn new() -> Self {
+        Self::with_max_bytes(MemoryConfig::default().frame_cache_bytes())
+    }
+
+    /// A cache holding at most `max_bytes` of frames.
+    pub fn with_max_bytes(max_bytes: usize) -> Self {
         FrameCache {
-            store: LruCache::builder()
-                .max_size(CAPACITY)
-                .build()
-                .expect("capacity is set"),
+            entries: VecDeque::new(),
+            total_bytes: 0,
+            max_bytes,
         }
+    }
+
+    /// Change the limit, evicting at once whatever no longer fits.
+    pub fn set_max_bytes(&mut self, max_bytes: usize) {
+        self.max_bytes = max_bytes;
+        self.evict_to(max_bytes);
+    }
+
+    /// Drop the least recently used frames until at most `bytes` are held.
+    fn evict_to(&mut self, bytes: usize) {
+        while self.total_bytes > bytes {
+            let Some(evicted) = self.entries.pop_front() else {
+                break;
+            };
+            self.total_bytes -= evicted.bytes();
+        }
+    }
+
+    /// Keep `entry` as the most recently used. One larger than the whole limit
+    /// is not kept, and evicts nothing.
+    fn keep(&mut self, entry: Entry) {
+        let bytes = entry.bytes();
+        let Some(room) = self.max_bytes.checked_sub(bytes) else {
+            return;
+        };
+        self.evict_to(room);
+        self.total_bytes += bytes;
+        self.entries.push_back(entry);
     }
 
     /// The frame for `request`, drawing it only if it is not already here.
     pub fn frame(&mut self, request: &RenderRequest) -> Arc<Vec<u8>> {
         let key = FrameKey::of(request);
-        if let Some(hit) = self.store.cache_get(&key) {
-            return Arc::clone(hit);
+        let found = self.entries.iter().rposition(|entry| entry.key == key);
+        if let Some(hit) = found.and_then(|at| self.entries.remove(at)) {
+            let pixels = Arc::clone(&hit.pixels);
+            self.entries.push_back(hit);
+            return pixels;
         }
         let pixels = super::render_frame_keyed(
             &request.content,
@@ -92,14 +145,18 @@ impl FrameCache {
             request.dpr,
             request.backdrop.as_ref(),
         );
-        self.store.cache_set(key, Arc::clone(&pixels));
+        self.keep(Entry {
+            key,
+            pixels: Arc::clone(&pixels),
+        });
         pixels
     }
 
     /// Drop everything. The fonts changed, so every frame here was drawn with
     /// the wrong ones.
     pub fn clear(&mut self) {
-        self.store.cache_clear();
+        self.entries.clear();
+        self.total_bytes = 0;
     }
 }
 
@@ -266,6 +323,119 @@ mod tests {
         assert!(
             !Arc::ptr_eq(&first, &second),
             "a cleared cache must draw again; the fonts it drew with are gone"
+        );
+    }
+
+    /// What one `showing` frame counts for: 10x10 pixels of 4 bytes, plus the
+    /// content string, which is one letter in quotes.
+    const FRAME_BYTES: usize = 10 * 10 * 4 + 3;
+
+    fn showing(letter: &str) -> RenderRequest {
+        RenderRequest {
+            content: serde_json::json!(letter),
+            ..request(10, 10)
+        }
+    }
+
+    fn cache_of(max_bytes: usize) -> FrameCache {
+        crate::render::init_global_ctx(FontConfig::default());
+        FrameCache::with_max_bytes(max_bytes)
+    }
+
+    /// Size is the only limit: any number of frames stay while they fit, and a
+    /// total equal to the limit fits.
+    #[test]
+    fn every_frame_is_kept_while_the_total_fits_the_limit() {
+        let letters = ["a", "b", "c", "d", "e", "f", "g", "h"];
+        let mut cache = cache_of(letters.len() * FRAME_BYTES);
+        let first = letters.map(|l| cache.frame(&showing(l)));
+        let second = letters.map(|l| cache.frame(&showing(l)));
+        for (i, letter) in letters.iter().enumerate() {
+            assert!(
+                Arc::ptr_eq(&first[i], &second[i]),
+                "frame {letter:?} fits the limit and must still be here"
+            );
+        }
+    }
+
+    /// Being asked for again counts as use, so the oldest frame is not always
+    /// the one that goes.
+    #[test]
+    fn the_least_recently_used_frame_is_evicted_first() {
+        let mut cache = cache_of(2 * FRAME_BYTES);
+        let a = cache.frame(&showing("a"));
+        let b = cache.frame(&showing("b"));
+        cache.frame(&showing("a"));
+        cache.frame(&showing("c"));
+        assert!(
+            Arc::ptr_eq(&a, &cache.frame(&showing("a"))),
+            "a was used after b, so it must be kept"
+        );
+        assert!(
+            !Arc::ptr_eq(&b, &cache.frame(&showing("b"))),
+            "b was used least recently, so it must make room for c"
+        );
+    }
+
+    /// A small frame can have a large tree, and the key keeps that tree in
+    /// memory as a string.
+    #[test]
+    fn the_content_string_counts_towards_the_limit() {
+        let mut cache = cache_of(FRAME_BYTES);
+        let long = "a".repeat(FRAME_BYTES);
+        let first = cache.frame(&showing(&long));
+        let second = cache.frame(&showing(&long));
+        assert!(
+            !Arc::ptr_eq(&first, &second),
+            "the pixels fit but the content string does not, so nothing is kept"
+        );
+    }
+
+    /// Emptying the cache for a frame that can never fit would cost every other
+    /// panel a repaint for nothing.
+    #[test]
+    fn a_frame_larger_than_the_limit_is_not_kept_and_evicts_nothing() {
+        let mut cache = cache_of(2 * FRAME_BYTES);
+        let small = cache.frame(&showing("a"));
+        let large = cache.frame(&request(20, 20));
+        assert_eq!(large.len(), 20 * 20 * 4, "the frame is still returned");
+        assert!(
+            !Arc::ptr_eq(&large, &cache.frame(&request(20, 20))),
+            "a frame larger than the whole limit must not be kept"
+        );
+        assert!(
+            Arc::ptr_eq(&small, &cache.frame(&showing("a"))),
+            "a frame that is not kept must not push out one that is"
+        );
+    }
+
+    /// The limit goes back up before looking, so only an eviction made by the
+    /// lowering itself can be seen.
+    #[test]
+    fn lowering_the_limit_evicts_at_once() {
+        let mut cache = cache_of(2 * FRAME_BYTES);
+        let a = cache.frame(&showing("a"));
+        let b = cache.frame(&showing("b"));
+        cache.set_max_bytes(FRAME_BYTES);
+        cache.set_max_bytes(2 * FRAME_BYTES);
+        assert!(
+            Arc::ptr_eq(&b, &cache.frame(&showing("b"))),
+            "the newer frame fits the lower limit and must be kept"
+        );
+        assert!(
+            !Arc::ptr_eq(&a, &cache.frame(&showing("a"))),
+            "the older frame must go when the limit drops, not at the next draw"
+        );
+    }
+
+    #[test]
+    fn a_limit_of_zero_keeps_nothing() {
+        let mut cache = cache_of(0);
+        let first = cache.frame(&showing("a"));
+        let second = cache.frame(&showing("a"));
+        assert!(
+            !Arc::ptr_eq(&first, &second),
+            "with no room for any frame, each request must be drawn again"
         );
     }
 }

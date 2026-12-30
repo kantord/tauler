@@ -1348,10 +1348,22 @@ impl App {
         })
     }
 
+    /// Tell the render worker how much `config` lets the frame cache hold. Sent
+    /// before the layout it came with is drawn.
+    fn send_frame_cache_limit(&self, config: &TaulerConfig) {
+        let _ = self
+            .outputs
+            .jobs
+            .send(tauler::render::worker::RenderJob::FrameCacheLimit {
+                bytes: config.memory.frame_cache_bytes(),
+            });
+    }
+
     fn initial_load(&mut self) {
         let Some(loaded) = load_layout_or_exit(self.layout_source.as_ref()) else {
             return;
         };
+        self.send_frame_cache_limit(&loaded.config);
         // `load_layout_or_exit` returned `Some`, so there is a source.
         let layout_path = self.layout_source.as_ref().unwrap().path().to_path_buf();
         let source = loaded.js_source;
@@ -1571,12 +1583,13 @@ impl App {
         };
 
         // Everything above succeeded — only now is it safe to replace state.
-        let out = eval_with_reloaded_fonts(&evaluator, loaded.config.fonts, trial);
+        let out = eval_with_reloaded_fonts(&evaluator, loaded.config.fonts.clone(), trial);
         // Every frame the worker has kept was drawn with the fonts just replaced.
         let _ = self
             .outputs
             .jobs
             .send(tauler::render::worker::RenderJob::FontsChanged);
+        self.send_frame_cache_limit(&loaded.config);
         self.theme = theme;
 
         self.handle.set_desired(vec![]);

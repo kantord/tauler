@@ -82,12 +82,39 @@ pub enum ExtraFont {
     Path { path: String },
 }
 
+/// How much memory tauler may spend to avoid repeating work.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(default)]
+pub struct MemoryConfig {
+    /// The most the frame cache may hold, in megabytes of 1024 * 1024 bytes.
+    /// 0 keeps nothing.
+    pub frame_cache_mb: u32,
+}
+
+impl Default for MemoryConfig {
+    fn default() -> Self {
+        MemoryConfig { frame_cache_mb: 16 }
+    }
+}
+
+impl MemoryConfig {
+    /// [`Self::frame_cache_mb`] in bytes, or the largest `usize` if it does not
+    /// fit in one.
+    pub fn frame_cache_bytes(&self) -> usize {
+        usize::try_from(self.frame_cache_mb)
+            .unwrap_or(usize::MAX)
+            .saturating_mul(1024 * 1024)
+    }
+}
+
 #[derive(Debug, Clone, Default, Deserialize)]
 pub struct TaulerConfig {
     #[serde(default)]
     pub theme: ThemeConfig,
     #[serde(default)]
     pub fonts: FontConfig,
+    #[serde(default)]
+    pub memory: MemoryConfig,
 }
 
 impl TaulerConfig {
@@ -204,5 +231,34 @@ mod tests {
             config.fonts.primary_path,
             Some("~/.fonts/Custom.ttf".to_string())
         );
+    }
+
+    #[test]
+    fn config_from_yaml_parses_the_frame_cache_limit() {
+        for mb in [0, 64] {
+            let yaml = format!("memory:\n  frame_cache_mb: {mb}");
+            let config = TaulerConfig::from_yaml(&yaml).expect("valid yaml should parse");
+            assert_eq!(config.memory.frame_cache_mb, mb);
+        }
+    }
+
+    /// Leaving out the key means the same as leaving out the whole section.
+    #[test]
+    fn config_from_yaml_defaults_the_frame_cache_limit_when_absent() {
+        for yaml in ["", "memory: {}"] {
+            let config = TaulerConfig::from_yaml(yaml).expect("valid yaml should parse");
+            assert_eq!(config.memory.frame_cache_mb, 16, "for {yaml:?}");
+        }
+    }
+
+    #[test]
+    fn config_from_yaml_rejects_a_frame_cache_limit_that_is_not_a_size() {
+        for value in ["-1", "lots"] {
+            let yaml = format!("memory:\n  frame_cache_mb: {value}");
+            assert!(
+                TaulerConfig::from_yaml(&yaml).is_err(),
+                "{value:?} is not a size and must be a load error"
+            );
+        }
     }
 }

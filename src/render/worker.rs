@@ -94,6 +94,8 @@ pub enum RenderJob {
     /// The fonts were reloaded, so every cached frame was drawn with the wrong
     /// ones.
     FontsChanged,
+    /// The most the frame cache may hold from now on.
+    FrameCacheLimit { bytes: usize },
 }
 
 /// What the worker should do with a target it is holding.
@@ -207,6 +209,7 @@ impl Worker {
                 self.last_render.remove(&id);
             }
             RenderJob::FontsChanged => self.cache.clear(),
+            RenderJob::FrameCacheLimit { bytes } => self.cache.set_max_bytes(bytes),
         }
     }
 
@@ -414,6 +417,27 @@ mod tests {
         assert!(
             w.pending.contains_key("p2"),
             "other targets must not be disturbed"
+        );
+    }
+
+    /// With no room in the cache the same request is drawn twice, which shows
+    /// that the job reached the cache.
+    #[test]
+    fn a_frame_cache_limit_job_changes_what_the_cache_keeps() {
+        let mut w = worker();
+        let (reply, frames) = std::sync::mpsc::channel();
+        w.accept(RenderJob::FrameCacheLimit { bytes: 0 });
+        for _ in 0..2 {
+            w.accept(RenderJob::Now {
+                request: request("p1", "same"),
+                reply: reply.clone(),
+            });
+        }
+        let first = frames.try_recv().expect("a Now render must answer");
+        let second = frames.try_recv().expect("a Now render must answer");
+        assert!(
+            !std::sync::Arc::ptr_eq(&first.pixels, &second.pixels),
+            "a limit of 0 must leave nothing to serve the second request from"
         );
     }
 
