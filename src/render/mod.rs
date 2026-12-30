@@ -315,6 +315,8 @@ fn raster(
 }
 
 /// As [`raster`], keeping what the render reuses in the cache `kept_in` picks.
+///
+/// A surface that cannot be drawn comes out blank: fully transparent, at the size asked for.
 fn raster_keeping(
     content: &serde_json::Value,
     width: u32,
@@ -342,7 +344,14 @@ fn raster_keeping(
         )),
         drawn => drawn,
     };
-    let rgba = drawn.expect("render").into_raw();
+    let rgba = match drawn {
+        Ok(image) => image.into_raw(),
+        // Release builds abort on panic, so one bad surface would take every other down with it.
+        Err(error) => {
+            tracing::error!(%error, width, height, "could not draw surface, leaving it blank");
+            vec![0; width as usize * height as usize * 4]
+        }
+    };
     tracing::debug!(full_render_us = t.elapsed().as_micros(), "full render");
     rgba
 }
@@ -1946,5 +1955,46 @@ mod tests {
         }
         assert!(first == second, "the two frames differ");
         logs_assert(|lines: &[&str]| warned_once(lines, place, "could not decode embedded image"));
+    }
+
+    /// A surface that cannot be drawn at all is left blank rather than ending tauler.
+    #[tracing_test::traced_test] // before rstest, which would keep `logs_assert` out of the body
+    #[rstest::rstest]
+    #[case::escaped_css("escaped_css", 48, |bytes| serde_json::json!({
+        "backgroundImage": format!(r"url(data\:image/png,{bytes})")
+    }))]
+    #[case::bracket_in_css("bracket_in_css", 48, |bytes| serde_json::json!({
+        "backgroundImage": format!(r#"url("data:image/png;name=a(1).png,{bytes}")"#)
+    }))]
+    #[case::no_width("no_width", 0, |_| serde_json::json!({"backgroundColor": "rgb(255, 0, 0)"}))]
+    fn a_surface_that_cannot_be_drawn_is_left_blank(
+        #[case] name: &str,
+        #[case] width: u32,
+        #[case] background: fn(String) -> serde_json::Value,
+    ) {
+        // Every case logs under the test's name, so a span tells their lines apart.
+        let _case = tracing::info_span!("case", name).entered();
+        init_global_ctx(FontConfig::default());
+        let uri = png_data_uri(&cut_off_png(48));
+        let mut style = background(uri.replace("data:image/png,", ""));
+        style["width"] = "100%".into();
+        style["height"] = "100%".into();
+        let layout = serde_json::json!({"type": "div", "style": style});
+
+        let frame = super::render_frame(&layout, width, 48, 1.0);
+
+        assert!(
+            *frame == vec![0u8; width as usize * 48 * 4],
+            "the frame is not blank"
+        );
+        logs_assert(|lines: &[&str]| {
+            lines
+                .iter()
+                .any(|line| {
+                    line.contains("ERROR") && line.contains(name) && line.contains("could not draw")
+                })
+                .then_some(())
+                .ok_or_else(|| format!("no error for {name}"))
+        });
     }
 }
