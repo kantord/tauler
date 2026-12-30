@@ -56,3 +56,14 @@ for manifest in "$root"/Cargo.toml "$root"/*/Cargo.toml; do
         "$manifest"
     rm -f "$manifest.bak"
 done
+
+# `tauler-type-check` is outside the workspace, so release-plz does not know that it
+# depends on `tauler-core` and leaves the requirement behind.
+type_check="$root/tauler-type-check/Cargo.toml"
+if [ -f "$type_check" ]; then
+    core_version=$(sed -n -E 's/^version[[:space:]]*=[[:space:]]*"([^"]*)".*/\1/p' "$root/tauler-core/Cargo.toml" | head -n1)
+    sed -i.bak -E \
+        -e '/^tauler-core[[:space:]]*=/ s/version[[:space:]]*=[[:space:]]*"[^"]*"/version = "'"$core_version"'"/' \
+        "$type_check"
+    rm -f "$type_check.bak"
+fi

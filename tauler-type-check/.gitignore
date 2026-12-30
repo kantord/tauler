@@ -1,1 +1,4 @@
 /target
+# Not committed: tauler-core is built from this checkout, so every bump of one of its
+# dependencies would leave this file stale, and nothing that makes those bumps updates it.
+/Cargo.lock
