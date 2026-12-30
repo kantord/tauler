@@ -80,8 +80,7 @@ const [, dispatch] = useService("~/.config/tauler/bin/volume");
 
 ### React to the right button only
 
-Give a function that tests `p.buttons`, where `2` is the secondary button. On Wayland the
-test never passes; see [Reference](#reference):
+Give a function that tests `p.buttons`, where `2` is the secondary button:
 
 ```jsx
 <div on_click={(p) => { if (p.buttons & 2) desk.clicks += 1; }}>clicked {desk.clicks} times</div>
@@ -153,7 +152,7 @@ The function receives the pointer, **relative to the element**, in CSS pixels:
 | `p.x`, `p.y` | offset from the element's top-left; for a rotated or scaled element, from the top-left of its bounding box |
 | `p.press_x`, `p.press_y` | where the button went down; on a click, equal to `p.x`, `p.y` |
 | `p.width`, `p.height` | the element's size; for a rotated or scaled element, the size of its bounding box |
-| `p.buttons` | bitmask of held buttons: `1` primary, `2` secondary, `4` middle; on Wayland always `1`, whichever button was pressed; `undefined` in a browser preview |
+| `p.buttons` | bitmask of held buttons: `1` primary, `2` secondary, `4` middle; `undefined` in a browser preview |
 
 ### Behaviour
 

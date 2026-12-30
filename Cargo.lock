@@ -6687,6 +6687,8 @@ dependencies = [
  "serde_json",
  "tauler-core",
  "testcontainers",
+ "wayland-client",
+ "wayland-protocols-wlr",
 ]
 
 [[package]]
