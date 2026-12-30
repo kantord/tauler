@@ -151,7 +151,9 @@ get how far the drag has come. On the press itself they equal `p.x` and `p.y`.
 - **During a drag.** A movement whose handler returns the same events as the last ones
   sent in that drag sends nothing.
 - **On errors.** A press or movement whose handler throws does nothing. The press is logged,
-  and so is the first movement that throws in each drag.
+  and so is the first movement that throws in each drag. A handler that runs too long
+  counts as one that throws; see [Do something on a click](/docs/interaction/clicks/#behaviour)
+  for the limit.
 - **On a reload.** If the layout reloads in the middle of a drag, the drag does nothing
   more until you release the button. A reload that fails leaves the drag going.
 
