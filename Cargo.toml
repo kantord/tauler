@@ -133,7 +133,7 @@ tar = "=0.4.47"
 ureq = "=3.6.1"
 libc = "=0.2.192"
 # Maps font files instead of copying them into memory (render/mod.rs).
-memmap2 = "=0.9.11"
+memmap2 = "=0.9.12"
 signal-hook = "=0.4.7"
 
 # Kept off other platforms: Wayland's build scripts need pkg-config and
