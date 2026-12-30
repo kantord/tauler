@@ -117,10 +117,10 @@ tauler-ui-macro = { path = "tauler-ui-macro", version = "0.1.18" }
 # rationale as `tauler-ui-macro` above.
 tauler-core = { path = "tauler-core", version = "0.4.3", features = ["quickjs", "store-pass"] }
 tauler-configgen = { path = "tauler-configgen", version = "0.13.4" }
-optative = "=0.1.4"
-optative-process-pool = "=0.0.12"
-optative-derive = "=0.0.4"
-optative-script = "=0.0.15"
+optative = "=0.1.5"
+optative-process-pool = "=0.0.13"
+optative-derive = "=0.0.5"
+optative-script = "=0.0.16"
 notify = "=9.0.1"
 tempfile = "=3.27.0"
 minijinja = { version = "=3.1.0", features = ["serde"] }
