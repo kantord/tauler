@@ -94,7 +94,7 @@
 //! live: Map<identity, Proxy>          // the last render's that returned, per render function
 //!
 //! __tauler_rendering(default_export, root?)   // host: once per layout (per Mount on a page)
-//!   returns a function that: frames = [root?], declared = {}, calls default_export
+//!   returns a function that: frames = [root?], declared = {}, destructured = null, calls default_export
 //! __tauler_state_flush()              // host: after a render or a handler returned
 //!   after a render: for identity in live not in declared: tell the host to drop it;
 //!   live = declared
@@ -121,6 +121,11 @@
 //! A frame is removed by putting `depth` back in a `finally`, never by one pop, so an
 //! exception caught inside a render leaves the stack right
 //! (`..a_named_call_behaves_as_the_call_the_author_wrote`).
+//!
+//! A run the desktop stops for taking too long (`src/time_limit.rs`) skips every
+//! `finally`. `__tauler_state_abort`, which the host calls then, puts `phase` and `depth`
+//! back, and the next render clears `destructured`
+//! (`local_store_can_be_declared_after_a_handler_was_stopped` in `src/jsx.rs`).
 //!
 //! ## Dropping
 //!
@@ -456,6 +461,8 @@ macro_rules! local_store_js {
         const own = { live: new Map() };
         return () => {
             local.depth = 0;
+            // Set still when the host stopped the last render or handler.
+            local.destructured = null;
             if (root !== undefined) {
                 local.frames[0] = root;
                 local.keys[0] = undefined;

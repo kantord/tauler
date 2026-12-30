@@ -103,6 +103,7 @@ fn figures_in(layout: &serde_json::Value) -> Vec<FigureCall> {
 }
 
 use crate::d3_figure::draw::DrawError;
+use crate::time_limit::{TimeLimit, HANDLER_LIMIT, LAYOUT_LIMIT};
 use rquickjs::function::Function;
 use rquickjs::loader::{Loader, Resolver};
 use rquickjs::{CatchResultExt, CaughtError, Persistent};
@@ -750,7 +751,7 @@ fn register_state_host<'js>(
 pub struct HandlerOutcome {
     /// The intents it returned, if any.
     pub intents: Option<serde_json::Value>,
-    /// Whether any Store changed. A handler that threw changed none.
+    /// Whether any Store changed. A handler that threw or was stopped changed none.
     pub state_changed: bool,
 }
 
@@ -762,7 +763,7 @@ pub use crate::state::SharedState;
 
 pub struct JsxEvaluator {
     context: rquickjs::Context,
-    runtime: rquickjs::Runtime,
+    time_limit: TimeLimit,
     stream_values: StreamValues,
     calls: StreamCalls,
     module_calls: Arc<Mutex<Vec<(String, serde_json::Value)>>>,
@@ -1528,7 +1529,8 @@ impl JsxEvaluator {
     /// Runs the `draw` of the D3Figure with `key` from the latest [`Self::eval`]
     /// against a fresh `<svg width height>` and returns its markup. d3 and
     /// linkedom are loaded on the first call ([`Self::ensure_drawing_ready`]).
-    /// A `draw` still running after `time_limit` is interrupted.
+    /// A `draw` still running after `time_limit` is interrupted; its `finally` blocks
+    /// do not run ([`TimeLimit`]).
     pub fn draw_figure(
         &self,
         key: &str,
@@ -1551,22 +1553,18 @@ impl JsxEvaluator {
             return Err(DrawError::UnknownKey(key.to_string()));
         }
 
-        // Outside `context.with`: setting the handler takes the runtime lock.
-        let deadline = std::time::Instant::now() + time_limit;
-        self.runtime
-            .set_interrupt_handler(Some(Box::new(move || std::time::Instant::now() > deadline)));
         let result = self.context.with(|ctx| {
-            let draw: Function = ctx
-                .globals()
-                .get("__tauler_draw_figure")
-                .map_err(|e| CaughtError::from_error(&ctx, e).to_string())?;
-            draw.call::<_, String>((key, width, height))
+            self.time_limit
+                .run(&ctx, time_limit, "draw", || {
+                    ctx.globals()
+                        .get::<_, Function>("__tauler_draw_figure")?
+                        .call::<_, String>((key, width, height))
+                })
                 .catch(&ctx)
                 .map_err(|e| e.to_string())
         });
-        self.runtime.set_interrupt_handler(None);
         result.map_err(|message| {
-            if std::time::Instant::now() > deadline {
+            if self.time_limit.stopped() {
                 DrawError::TimedOut
             } else {
                 DrawError::Threw(message)
@@ -1643,6 +1641,7 @@ impl JsxEvaluator {
         }
         // No `Ctx` exists yet, so nothing was thrown: rquickjs's own text is all there is.
         .map_err(|e| JsError(e.to_string()))?;
+        let time_limit = TimeLimit::install(&runtime);
         let stream_values: StreamValues = Arc::new(RwLock::new(HashMap::new()));
         let calls: StreamCalls = Arc::new(Mutex::new(Vec::new()));
         let module_calls: Arc<Mutex<Vec<(String, serde_json::Value)>>> =
@@ -1869,8 +1868,12 @@ impl JsxEvaluator {
                 if let Some(path) = layout_path {
                     set_import_meta(&module, path)?;
                 }
-                let (module, promise) = module.eval()?;
-                promise.finish::<()>()?;
+                let module =
+                    time_limit.run(&qjs_ctx, LAYOUT_LIMIT, "loading the layout", || {
+                        let (module, promise) = module.eval()?;
+                        promise.finish::<()>()?;
+                        Ok(module)
+                    })?;
                 if draw {
                     // What the layout's module scope built, kept for good: such an
                     // element registers once, so a figure that leaves the tree and
@@ -1908,7 +1911,7 @@ impl JsxEvaluator {
         // that load succeeded (`drop_undeclared_states` in `src/app.rs`).
         let evaluator = Self {
             context,
-            runtime,
+            time_limit,
             stream_values,
             calls,
             module_calls,
@@ -1947,12 +1950,24 @@ impl JsxEvaluator {
         self.defaults.identities()
     }
 
-    /// Drop last tick's handler functions. The capture slot holds its own reference,
-    /// so a drag in progress is unaffected (ADR 0020).
-    fn reset_handlers(&self) {
-        self.context.with(|ctx| {
-            let _ = ctx.eval::<(), _>("__tauler_handlers.length = 0;");
-        });
+    /// Run the layout with an empty handler registry, dropping the last run's handler
+    /// functions. A run that fails puts them back: the layout still on screen is the one
+    /// that names them. The capture slot holds its own reference, so a drag in progress
+    /// is unaffected (ADR 0020).
+    fn with_new_handlers<T>(
+        &self,
+        run: impl for<'js> FnOnce(rquickjs::Ctx<'js>) -> rquickjs::Result<T>,
+    ) -> Result<T, JsError> {
+        with_described(&self.context, |ctx| {
+            let globals = ctx.globals();
+            let last: rquickjs::Value = globals.get("__tauler_handlers")?;
+            globals.set("__tauler_handlers", rquickjs::Array::new(ctx.clone())?)?;
+            let out = run(ctx.clone());
+            if out.is_err() {
+                let _ = globals.set("__tauler_handlers", last);
+            }
+            out
+        })
     }
 
     /// Move handler `id` into the capture slot, where it survives the ticks a drag
@@ -1975,8 +1990,9 @@ impl JsxEvaluator {
     }
 
     /// Call a handler and return the intents it produced. `id` below zero means the
-    /// captured one. A handler that throws is reported and dispatches nothing — a
-    /// gesture that does nothing beats a bar that dies (ADR 0021).
+    /// captured one. A handler that throws, or is stopped at [`HANDLER_LIMIT`], is
+    /// reported and dispatches nothing — a gesture that does nothing beats a bar that
+    /// dies (ADR 0021).
     /// Call the handler a press captured, whichever tick registered it.
     pub fn invoke_captured_handler(
         &self,
@@ -1990,10 +2006,10 @@ impl JsxEvaluator {
         self.invoke_handler_outcome(CAPTURED_HANDLER, pointer)
     }
 
-    /// A handler that throws is reported and dispatches nothing — a gesture that does
-    /// nothing beats a bar that dies (ADR 0021). A press is reported each time. A
-    /// captured handler is reported once per capture, because it runs on every motion
-    /// event.
+    /// A handler that throws, or is stopped at [`HANDLER_LIMIT`], is reported and
+    /// dispatches nothing — a gesture that does nothing beats a bar that dies (ADR 0021).
+    /// A press is reported each time. A captured handler is reported once per capture,
+    /// because it runs on every motion event.
     pub fn invoke_handler(
         &self,
         id: i64,
@@ -2005,7 +2021,7 @@ impl JsxEvaluator {
     /// [`Self::invoke_handler`], and whether the handler changed any state. The handler
     /// runs inside one [`crate::state::StateStore`] transaction: nested values it was
     /// handed are compared and written back when it returns, and everything is rolled
-    /// back when it throws.
+    /// back when it throws or is stopped.
     pub fn invoke_handler_outcome(&self, id: i64, pointer: &serde_json::Value) -> HandlerOutcome {
         // DECISION: this only reports; the caller (`App::resolve`) turns a change into
         // a flag and a Notifier ping, and the next Pass ticks. The Kill (a click's write
@@ -2021,8 +2037,12 @@ impl JsxEvaluator {
             if self.begin_state(&ctx).is_err() {
                 return HandlerOutcome::default();
             }
-            let out = f
-                .call::<_, rquickjs::Value>((id, arg))
+            // The flush is not limited: it drops local Stores, which no rollback undoes.
+            let out = self
+                .time_limit
+                .run(&ctx, HANDLER_LIMIT, "a handler", || {
+                    f.call::<_, rquickjs::Value>((id, arg))
+                })
                 .and_then(|out| self.flush_state(&ctx).map(|()| out))
                 .catch(&ctx);
             match out {
@@ -2092,7 +2112,8 @@ impl JsxEvaluator {
     }
 
     /// Call the layout's default export inside one [`crate::state::StateStore`]
-    /// transaction: committed when it returns, rolled back when it throws.
+    /// transaction: committed when it returns, rolled back when it throws or is stopped at
+    /// [`LAYOUT_LIMIT`].
     ///
     /// `render_fn` is the layout's default export inside `__tauler_rendering`, and the
     /// flush drops local Stores ("Dropping" in `tauler-core/src/local_store.rs`).
@@ -2103,8 +2124,13 @@ impl JsxEvaluator {
         let render_fn = self.render_fn.as_ref().unwrap().clone().restore(ctx)?;
         self.begin_state(ctx)?;
         self.evaluating.store(true, Ordering::Relaxed);
-        let rendered = render_fn
-            .call::<_, rquickjs::Value>(())
+        // In every runtime, not only the one on the loop: dropping the reconciler waits
+        // for its thread, on the loop, during a reload.
+        let rendered = self
+            .time_limit
+            .run(ctx, LAYOUT_LIMIT, "the layout", || {
+                render_fn.call::<_, rquickjs::Value>(())
+            })
             .and_then(|value| self.flush_state(ctx).map(|()| value));
         if rendered.is_err() {
             // Before `end_evaluation`: it forgets the nested values handed out.
@@ -2132,9 +2158,8 @@ impl JsxEvaluator {
             .clone_from(new_stream_values);
         self.calls.lock().unwrap().clear();
         self.module_calls.lock().unwrap().clear();
-        self.reset_handlers();
 
-        with_described(&self.context, |qjs_ctx| {
+        self.with_new_handlers(|qjs_ctx| {
             // For a Store nothing is copied in here and only what changed is written
             // back (`render_in_transaction`; tests `store_*`).
             // SPEC: a render-time write pings nothing.
@@ -2207,9 +2232,8 @@ impl JsxEvaluator {
             .clone_from(new_stream_values);
         self.calls.lock().unwrap().clear();
         self.module_calls.lock().unwrap().clear();
-        self.reset_handlers();
 
-        with_described(&self.context, |qjs_ctx| {
+        self.with_new_handlers(|qjs_ctx| {
             // A Store is the bar's: this render reads it, and what it writes stays in
             // this runtime ([`StateAccess`]).
             let tree = self.render_in_transaction(&qjs_ctx)?;
@@ -4901,6 +4925,212 @@ export default () => (
         assert_eq!(
             rendered_store(&e),
             serde_json::json!({ "count": 0, "items": ["x"] })
+        );
+    }
+
+    /// Runs `f` on a thread of its own and panics if it takes 10 seconds, so code that
+    /// never stops fails its test instead of hanging it.
+    fn returns_in_time<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'static) -> T {
+        let (tx, rx) = std::sync::mpsc::channel();
+        let thread = std::thread::spawn(move || tx.send(f()).unwrap());
+        match rx.recv_timeout(std::time::Duration::from_secs(10)) {
+            Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
+                panic!("still running after 10 seconds")
+            }
+            Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => {
+                std::panic::resume_unwind(thread.join().unwrap_err())
+            }
+            Ok(out) => out,
+        }
+    }
+
+    /// `on_loop` writes the Store and never returns, and would send an intent if it
+    /// could catch being stopped.
+    const LOOPING_HANDLER_LAYOUT: &str = r#"
+import { store } from 'tauler'; const desk = store({ count: 0, items: [] });
+export default () => (
+  <div
+    on_click={() => { desk.count += 1; }}
+    on_loop={() => {
+      desk.count = 99;
+      desk.items.push("lost");
+      try { for (;;) {} } catch (_) { return { channel: "c", event: "caught" }; }
+    }}
+  >{JSON.stringify({ count: desk.count, items: desk.items })}</div>
+);
+"#;
+
+    #[test]
+    fn store_a_handler_that_never_returns_is_stopped_and_leaves_state_unchanged() {
+        returns_in_time(|| {
+            let e = store_evaluator(LOOPING_HANDLER_LAYOUT);
+            fire(&e, "on_click");
+            let before = desk(&e);
+
+            assert_eq!(fire(&e, "on_loop"), HandlerOutcome::default());
+            assert_eq!(desk(&e), before);
+
+            assert!(fire(&e, "on_click").state_changed);
+            assert_eq!(
+                rendered_store(&e),
+                serde_json::json!({ "count": 2, "items": [] })
+            );
+        });
+    }
+
+    #[test]
+    fn store_a_captured_handler_that_never_returns_is_stopped_and_leaves_state_unchanged() {
+        returns_in_time(|| {
+            let e = store_evaluator(LOOPING_HANDLER_LAYOUT);
+            let layout = eval_again(&e).layout;
+            let before = desk(&e);
+            let capture = |prop: &str| {
+                e.capture_handler(layout[prop]["$handler"].as_i64().expect("a handler id"));
+                let outcome = e.invoke_captured_handler_outcome(&serde_json::Value::Null);
+                e.release_handler();
+                outcome
+            };
+
+            assert_eq!(capture("on_loop"), HandlerOutcome::default());
+            assert_eq!(desk(&e), before);
+
+            assert!(capture("on_click").state_changed);
+            assert_eq!(
+                rendered_store(&e),
+                serde_json::json!({ "count": 1, "items": [] })
+            );
+        });
+    }
+
+    /// What the `mode` Stream of the layouts below holds: they loop on `"loop"`.
+    fn mode(value: &str) -> HashMap<(String, Option<String>), String> {
+        HashMap::from([(("mode".to_string(), None), value.to_string())])
+    }
+
+    #[test]
+    fn a_layout_run_that_never_returns_is_stopped_and_the_next_run_works() {
+        returns_in_time(|| {
+            let e = store_evaluator(
+                r#"
+import { store } from 'tauler'; const desk = store({ count: 0, items: [] });
+export default () => {
+  if (useStringStream("mode") === "loop") {
+    desk.count = 99;
+    try { for (;;) {} } catch (_) {}
+  }
+  return <div>{`${desk.count}`}</div>;
+};
+"#,
+            );
+            let good = e.eval(&mode("ok")).unwrap().layout;
+            let before = desk(&e);
+
+            let error = e.eval(&mode("loop")).map(|out| out.layout).unwrap_err();
+            assert!(error.to_string().contains("was stopped"), "{error}");
+            assert_eq!(desk(&e), before);
+
+            assert_eq!(e.eval(&mode("ok")).unwrap().layout, good);
+        });
+    }
+
+    #[test]
+    fn a_layout_file_whose_top_level_never_finishes_fails_the_load() {
+        returns_in_time(|| {
+            let error = JsxEvaluator::new(
+                "for (;;) {}\nexport default () => <div />;",
+                serde_json::Value::Null,
+                None,
+            )
+            .err()
+            .expect("the load must fail");
+            assert!(error.to_string().contains("was stopped"), "{error}");
+        });
+    }
+
+    #[test]
+    fn a_layout_run_that_never_returns_is_stopped_in_the_reconciler_runtime() {
+        returns_in_time(|| {
+            let e = reconciler_on(
+                &SharedState::default(),
+                r#"
+export default () => {
+  while (useStringStream("mode") === "loop") {}
+  return <root />;
+};
+"#,
+            );
+            e.eval_units(&mode("ok")).unwrap();
+            let error = e.eval_units(&mode("loop")).map(|b| b.len()).unwrap_err();
+            assert!(error.to_string().contains("was stopped"), "{error}");
+            e.eval_units(&mode("ok")).unwrap();
+        });
+    }
+
+    /// `spin` loops beneath a call whose value is destructured, where no local Store may
+    /// be declared. A stop skips every `finally`, so what one puts back stays as it was.
+    const SPIN_BENEATH_A_DESTRUCTURED_CALL: &str = r#"
+import { store } from 'tauler';
+function spin(loop) { while (loop) {} return { x: 1 }; }
+function Spinner({ loop }) { const { x } = spin(loop); return <i>{`${x}`}</i>; }
+function Row() { const s = store({ n: 7 }); return <b>{`${s.n}`}</b>; }
+export default () => {
+  const mode = useStringStream("mode");
+  return (
+    <div on_loop={() => { const { x } = spin(true); return x; }}>
+      <Spinner loop={mode === "loop"} />
+      {mode === "row" ? <Row /> : null}
+    </div>
+  );
+};
+"#;
+
+    #[test]
+    fn local_store_can_be_declared_after_a_layout_run_was_stopped() {
+        returns_in_time(|| {
+            let e = store_evaluator(SPIN_BENEATH_A_DESTRUCTURED_CALL);
+            e.eval(&mode("ok")).unwrap();
+            e.eval(&mode("loop"))
+                .map(|out| out.layout)
+                .expect_err("the run must be stopped");
+            let layout = e.eval(&mode("row")).unwrap().layout;
+            assert!(layout.to_string().contains("\"7\""), "{layout}");
+        });
+    }
+
+    #[test]
+    fn local_store_can_be_declared_after_a_handler_was_stopped() {
+        returns_in_time(|| {
+            let e = store_evaluator(SPIN_BENEATH_A_DESTRUCTURED_CALL);
+            assert_eq!(fire(&e, "on_loop"), HandlerOutcome::default());
+            let layout = e.eval(&mode("row")).unwrap().layout;
+            assert!(layout.to_string().contains("\"7\""), "{layout}");
+        });
+    }
+
+    /// The layout on screen after a failed run is still the last good one.
+    #[test]
+    fn a_failed_layout_run_leaves_the_handlers_of_the_last_good_one_in_place() {
+        let e = store_evaluator(
+            r#"
+export default () => {
+  const mode = useStringStream("mode");
+  const tree = <div on_click={() => ({ channel: "c", event: mode })} />;
+  if (mode === "bad") throw new Error("failed run");
+  return tree;
+};
+"#,
+        );
+        let shown = e.eval(&mode("good")).unwrap().layout;
+        e.eval(&mode("bad"))
+            .map(|out| out.layout)
+            .expect_err("the run must fail");
+
+        let id = shown["on_click"]["$handler"]
+            .as_i64()
+            .expect("a handler id");
+        assert_eq!(
+            e.invoke_handler(id, &serde_json::Value::Null),
+            Some(serde_json::json!([{ "channel": "c", "event": "good" }]))
         );
     }
 

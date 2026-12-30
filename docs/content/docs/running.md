@@ -72,11 +72,16 @@ Fix the file and save again. A reload fails on:
 
 - a syntax error,
 - an error when the new layout first runs,
+- a layout that is still loading, or still on its first run, after 2 seconds,
 - unreadable frontmatter,
 - an invalid `config.yaml`.
 
 The new layout first runs before any stream values arrive. An error that shows up only
 later, once data comes in, is logged, and the new layout stays.
+
+**A later run that fails keeps what is on screen.** Its clicks and drags keep working. A run
+that takes longer than 2 seconds is stopped and counts as failed, so an endless loop does
+not freeze Tauler for good. Tauler tries again the next time a value changes.
 
 A theme that cannot be loaded does not stop a reload. The new layout runs with the
 colours already on screen, and the reason is logged. A new `theme.mode` value still
@@ -85,6 +90,9 @@ applies.
 **At startup there is nothing to keep.** A bad `theme.file`, an unknown `theme.name`,
 unreadable frontmatter, or an invalid `config.yaml` stops Tauler. The reason goes to
 standard error.
+
+A layout that throws, or that is stopped after 2 seconds, does not stop Tauler. It shows
+nothing and logs the reason. Fix the file and save it, and the layout appears.
 
 ### Install a new Tauler binary [#a-new-tauler-binary-restarts-tauler]
 

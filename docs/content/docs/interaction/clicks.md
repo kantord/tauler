@@ -168,7 +168,8 @@ The function receives the pointer, **relative to the element**, in CSS pixels:
   store change causes one, and an event causes one when its program prints a line that
   differs from its last one.
 - **On errors.** A handler that throws is logged on every click. It sends no event, and every store
-  is left as it was.
+  is left as it was. On the desktop, a handler still running after 250 ms is stopped, and
+  the same happens. An endless loop therefore does not freeze your panels.
 - **On a reload.** Handlers are built again on every run, so a saved layout file's
   handlers apply from its first run.
 
