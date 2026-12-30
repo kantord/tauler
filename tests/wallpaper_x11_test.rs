@@ -8,7 +8,7 @@ use std::process::{Child, Command, Stdio};
 use std::sync::Arc;
 
 use tauler::display_manager::DisplayManager;
-use tauler::layout::{OutputInfo, SurfaceKind, SurfaceSpec};
+use tauler::layout::{OutputInfo, Rect, SurfaceKind, SurfaceSpec};
 use tauler::presentation::SurfaceFrame;
 use tauler::x11::panel::X11PanelContext;
 use x11rb::connection::Connection;
@@ -226,4 +226,118 @@ fn wallpaper_update_replaces_the_painted_region() {
         pixmap,
         "repainting must reuse the published pixmap so nothing leaks per tick"
     );
+}
+
+/// The BGR of each pixel in a BGRX buffer. X11 leaves the fourth byte undefined.
+fn bgr(bgrx: &[u8]) -> Vec<[u8; 3]> {
+    bgrx.chunks(4).map(|p| [p[0], p[1], p[2]]).collect()
+}
+
+/// `region` of `frame` as BGR, with zeros past the frame's edges.
+fn expected_bgr(frame: &SurfaceFrame, region: Rect) -> Vec<[u8; 3]> {
+    let (x0, y0) = (region.x as i32, region.y as i32);
+    let (w, h) = (frame.width as i32, frame.height as i32);
+    let pixels = bgr(&frame.pixels);
+    (y0..y0 + region.height as i32)
+        .flat_map(|y| (x0..x0 + region.width as i32).map(move |x| (x, y)))
+        .map(|(x, y)| {
+            if (0..w).contains(&x) && (0..h).contains(&y) {
+                pixels[(y * w + x) as usize]
+            } else {
+                [0; 3]
+            }
+        })
+        .collect()
+}
+
+#[test]
+fn a_painted_wallpaper_is_read_back_without_its_neighbours() {
+    let Some((_xvfb, conn, screen_num)) = start_xvfb(100) else {
+        println!("SKIP: Xvfb not available");
+        return;
+    };
+    let mut ctx = make_ctx(conn, screen_num);
+    let (mon_x, mon_y, mon_w, mon_h) = MONITOR;
+    // A neighbour that touches the monitor's left edge.
+    let mut output_map = (*ctx.output_map).clone();
+    output_map.insert(
+        "VIRT-2".to_string(),
+        OutputInfo {
+            name: "VIRT-2".to_string(),
+            x: mon_x - mon_w as i16,
+            y: mon_y,
+            width: mon_w,
+            height: mon_h,
+            dpr: 1.0,
+        },
+    );
+    ctx.output_map = Arc::new(output_map);
+
+    let region = |x, y, width, height| Rect {
+        x,
+        y,
+        width,
+        height,
+    };
+    assert!(
+        ctx.read_wallpaper("VIRT-1", region(0, 0, 10, 10)).is_none(),
+        "nothing is painted yet, so there is nothing to read"
+    );
+
+    // Each pixel's blue, green and red say where it is; none is black.
+    let frame = SurfaceFrame {
+        pixels: Arc::new(
+            (0..mon_h)
+                .flat_map(|y| (0..mon_w).map(move |x| (x, y)))
+                .flat_map(|(x, y)| [x as u8, y as u8, 1 + (x >> 8 << 4 | y >> 8) as u8, 0])
+                .collect(),
+        ),
+        ..solid_frame(RED_BGRX)
+    };
+    let neighbour = SurfaceSpec {
+        id: "neighbour".to_string(),
+        output: Some("VIRT-2".to_string()),
+        ..wallpaper_spec()
+    };
+    ctx.paint_wallpaper(&neighbour, &solid_frame(RED_BGRX))
+        .expect("painting the neighbour should succeed");
+    ctx.paint_wallpaper(&wallpaper_spec(), &frame)
+        .expect("paint_wallpaper should succeed");
+
+    let (right, bottom) = (mon_w as i16, mon_h as i16);
+    for (what, output, painted, region) in [
+        ("inside", "VIRT-1", &frame, region(270, 30, 50, 300)),
+        ("all of it", "VIRT-1", &frame, region(0, 0, mon_w, mon_h)),
+        (
+            "past the right and bottom edges, which end the screen too",
+            "VIRT-1",
+            &frame,
+            region(right - 20, bottom - 5, 50, 30),
+        ),
+        (
+            "past the left edge, onto the neighbour",
+            "VIRT-1",
+            &frame,
+            region(-10, 7, 30, 20),
+        ),
+        (
+            "past the neighbour's right edge, onto the monitor",
+            "VIRT-2",
+            &solid_frame(RED_BGRX),
+            region(right - 10, 7, 30, 20),
+        ),
+    ] {
+        let read = ctx
+            .read_wallpaper(output, region)
+            .unwrap_or_else(|| panic!("{what}: a painted wallpaper must be readable"));
+        assert_eq!(
+            read.len(),
+            (region.width * region.height * 4) as usize,
+            "{what}: the answer must have the full size of the region"
+        );
+        assert!(
+            bgr(&read) == expected_bgr(painted, region),
+            "{what}: the pixels must be the painted ones, with zeros past the edge"
+        );
+    }
 }

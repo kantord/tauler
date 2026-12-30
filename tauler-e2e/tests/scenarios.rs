@@ -378,9 +378,10 @@ fn showcase_floats_a_bar_over_its_own_wallpaper() -> Result<()> {
 #[test]
 #[ignore = "needs Docker and `just e2e-image`"]
 fn monolith_floats_a_launcher_and_a_slip_without_reserving_for_them() -> Result<()> {
-    let (_desktop, screenshot) = run(
+    const SHOT: &str = "monolith-floats-a-launcher-and-a-slip-without-reserving-for-them";
+    let (desktop, _) = run(
         "monolith",
-        "monolith-floats-a-launcher-and-a-slip-without-reserving-for-them",
+        SHOT,
         Expected {
             gaps: Gaps {
                 left: 60,
@@ -399,6 +400,17 @@ fn monolith_floats_a_launcher_and_a_slip_without_reserving_for_them() -> Result<
             clients: 2,
         },
     )?;
+
+    // The fixture starts these last, once its terminals are up, so `run` can settle on
+    // a picture without them. Photograph again when both are on screen.
+    wait_for("rofi and the dunst notification to be mapped", || {
+        for class in ["rofi", "dunst"] {
+            desktop.exec(&["xdotool", "search", "--onlyvisible", "--class", class])?;
+        }
+        Ok(())
+    })?;
+    let screenshot = desktop.capture_stable()?;
+    save_devtools_shot(SHOT, &screenshot)?;
 
     // The rail is a ruled plate: a 1px gold rule every 6px over #1B1924. Sampling a
     // full period of rows inside the rail's empty lower margin must therefore find

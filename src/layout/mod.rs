@@ -74,6 +74,24 @@ pub struct Rect {
     pub height: u32,
 }
 
+impl Rect {
+    /// The area both rects cover, or `None` if they share none.
+    pub fn intersection(self, other: Rect) -> Option<Rect> {
+        let end = |start: i16, len: u32| i64::from(start) + i64::from(len);
+        let (x, y) = (self.x.max(other.x), self.y.max(other.y));
+        let right = end(self.x, self.width).min(end(other.x, other.width));
+        let bottom = end(self.y, self.height).min(end(other.y, other.height));
+        let width = u32::try_from(right - i64::from(x)).ok()?;
+        let height = u32::try_from(bottom - i64::from(y)).ok()?;
+        (width > 0 && height > 0).then_some(Rect {
+            x,
+            y,
+            width,
+            height,
+        })
+    }
+}
+
 /// Logical-pixel description of a `<panel>` or `<wallpaper>` node extracted from
 /// the JSX root. All dimensions are in logical pixels; the display backend scales
 /// to physical pixels.

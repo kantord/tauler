@@ -185,8 +185,10 @@ fn write_plate(dir: &std::path::Path) -> PathBuf {
 }
 
 /// A wallpaper published the way the app publishes one, so rung I pays the real
-/// `crop_for` cost rather than a stand-in.
-fn publish_field(width: u32, height: u32) {
+/// `crop_for` cost rather than a stand-in. It can be sampled while the returned
+/// frame is kept.
+#[must_use]
+fn publish_field(width: u32, height: u32) -> std::sync::Arc<Vec<u8>> {
     let spec = wallpaper_spec(width, height);
     let mut bgrx = Vec::with_capacity((width * height * 4) as usize);
     for y in 0..height {
@@ -197,7 +199,7 @@ fn publish_field(width: u32, height: u32) {
     }
     let frame = std::sync::Arc::new(bgrx);
     backdrop::record_wallpaper(&spec, &frame, width, height);
-    assert!(backdrop::hold(OUTPUT));
+    frame
 }
 
 fn wallpaper_spec(width: u32, height: u32) -> SurfaceSpec {
@@ -265,7 +267,7 @@ fn texture_ladder() {
 
     for &(size_label, width, height) in SIZES {
         // Rung I needs a wallpaper the size of the screen behind the panel.
-        publish_field(1920, 1080);
+        let _frame = publish_field(1920, 1080);
         let crop = backdrop::crop_for(&panel_spec(width, height), (width, height));
         assert!(crop.is_some(), "no backdrop crop for {size_label}");
 

@@ -11,8 +11,10 @@
 //! output), clipped so a node can never bleed onto a neighbouring Screen.
 //!
 //! `_XROOTPMAP_ID` / `ESETROOT_PMAP_ID` are published the way `feh` and
-//! `hsetroot` do it, so pseudo-transparent clients (and tauler's own `root-bg`
-//! image source) can find the wallpaper.
+//! `hsetroot` do it, so pseudo-transparent clients can find the wallpaper.
+//!
+//! The frame is dropped once it is painted. The pixmap is then the only copy, and
+//! the slice behind a panel is read back from it — see [`crate::backdrop`].
 
 use std::sync::Arc;
 
@@ -21,9 +23,11 @@ use x11rb::{
     wrapper::ConnectionExt as _,
 };
 
-use crate::layout::SurfaceSpec;
+use crate::layout::{Rect, SurfaceSpec};
 use crate::presentation::SurfaceFrame;
 use crate::x11::panel::{put_image_chunked_at, X11PanelContext};
+
+const BYTES_PER_PIXEL: usize = 4;
 
 /// The shared root-window background pixmap, sized to the whole X screen.
 pub struct RootBackground {
@@ -193,5 +197,63 @@ impl X11PanelContext {
     ) -> anyhow::Result<()> {
         let rect = output_rect(self, spec.output.as_deref())?;
         self.blit_to_root(rect, frame)
+    }
+
+    /// Read `region` of `output`'s rectangle back from the root background, with
+    /// zeros where it lies outside that rectangle or the pixmap.
+    ///
+    /// `None` if nothing is painted yet, or the server does not return the pixels.
+    pub(crate) fn read_wallpaper_impl(&self, output: &str, region: Rect) -> Option<Vec<u8>> {
+        let background = self.root_bg.as_ref()?;
+        let monitor = self.output_map.get(output)?.rect();
+        let wanted = Rect {
+            x: monitor.x.checked_add(region.x)?,
+            y: monitor.y.checked_add(region.y)?,
+            ..region
+        };
+        let canvas = Rect {
+            x: 0,
+            y: 0,
+            width: background.width,
+            height: background.height,
+        };
+        let stride = wanted.width as usize * BYTES_PER_PIXEL;
+        let mut pixels = vec![0; stride * wanted.height as usize];
+        let Some(painted) = wanted
+            .intersection(monitor)
+            .and_then(|r| r.intersection(canvas))
+        else {
+            return Some(pixels);
+        };
+
+        // Requests have a size limit, but replies do not, so one is enough.
+        let image = self
+            .conn
+            .get_image(
+                ImageFormat::Z_PIXMAP,
+                background.pixmap,
+                painted.x,
+                painted.y,
+                painted.width as u16,
+                painted.height as u16,
+                !0,
+            )
+            .ok()?
+            .reply()
+            .ok()?;
+        let row_bytes = painted.width as usize * BYTES_PER_PIXEL;
+        if image.data.len() != row_bytes * painted.height as usize {
+            return None;
+        }
+        let left = (painted.x - wanted.x) as usize * BYTES_PER_PIXEL;
+        let top = (painted.y - wanted.y) as usize;
+        for (to, from) in pixels
+            .chunks_exact_mut(stride)
+            .skip(top)
+            .zip(image.data.chunks_exact(row_bytes))
+        {
+            to[left..left + row_bytes].copy_from_slice(from);
+        }
+        Some(pixels)
     }
 }
