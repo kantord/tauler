@@ -21,12 +21,13 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, OnceLock, RwLock};
 
 use takumi::prelude::{
-    Cache, CacheOptions, FontResource, FontSource, Fonts, GenericFamily, ImageCacheMode,
+    Cache, CacheOptions, Error, FontResource, FontSource, Fonts, GenericFamily, ImageCacheMode,
     ImageSource, Node, RenderOptions, SvgOptions, Viewport,
 };
 use takumi::{render, render_svg};
 
 pub mod cache;
+mod embedded;
 pub mod measure;
 pub mod picture;
 pub mod worker;
@@ -291,15 +292,26 @@ fn raster_keeping(
     backdrop: Option<&Backdrop>,
     kept_in: fn(&RenderContext) -> &Cache,
 ) -> Vec<u8> {
-    let layout = parse_layout(content)
-        .map_err(|e| tracing::error!(error = %e, "layout parse error"))
-        .ok();
     let global = snapshot();
-    let node = layout.unwrap_or_else(|| Node::container(vec![]));
     let cache = kept_in(&global);
-    let options = frame_options(&global, cache, content, backdrop, node, width, height, dpr);
+    let draw = |content: &serde_json::Value| {
+        let node = parse_layout(content)
+            .map_err(|e| tracing::error!(error = %e, "layout parse error"))
+            .unwrap_or_else(|_| Node::container(vec![]));
+        render(frame_options(
+            &global, cache, content, backdrop, node, width, height, dpr,
+        ))
+    };
     let t = std::time::Instant::now();
-    let rgba = render(options).expect("render").into_raw();
+    let drawn = match draw(content) {
+        Err(Error::ImageResolveError(_)) => draw(&embedded::without_broken_images(
+            content,
+            &global.fonts,
+            cache,
+        )),
+        drawn => drawn,
+    };
+    let rgba = drawn.expect("render").into_raw();
     tracing::debug!(full_render_us = t.elapsed().as_micros(), "full render");
     rgba
 }
@@ -1781,24 +1793,82 @@ mod tests {
         }
     }
 
-    /// The header of a cut-off file is intact, so only decoding the pixels finds it.
-    #[test]
-    #[tracing_test::traced_test]
-    fn a_cut_off_image_file_warns_once() {
+    /// The first half of a `size`×`size` PNG: an intact header, incomplete pixels.
+    fn cut_off_png(size: u32) -> Vec<u8> {
         let mut png = std::io::Cursor::new(Vec::new());
-        image::RgbaImage::from_fn(64, 64, |x, y| {
+        image::RgbaImage::from_fn(size, size, |x, y| {
             image::Rgba([(x * y) as u8, (x * 4) as u8, (y * 4) as u8, 255])
         })
         .write_to(&mut png, image::ImageFormat::Png)
         .unwrap();
-        let png = png.into_inner();
+        let mut png = png.into_inner();
+        png.truncate(png.len() / 2);
+        png
+    }
+
+    /// `png` as a percent-encoded `data:` URI, which needs no quotes in a CSS `url()`.
+    fn png_data_uri(png: &[u8]) -> String {
+        let bytes: String = png.iter().map(|byte| format!("%{byte:02X}")).collect();
+        format!("data:image/png,{bytes}")
+    }
+
+    /// The header of a cut-off file is intact, so only decoding the pixels finds it.
+    #[test]
+    #[tracing_test::traced_test]
+    fn a_cut_off_image_file_warns_once() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("cut-off.png");
-        std::fs::write(&path, &png[..png.len() / 2]).unwrap();
+        std::fs::write(&path, cut_off_png(64)).unwrap();
         let src = path.to_str().unwrap();
 
         preload_unloadable_image_twice(src);
 
         logs_assert(|lines: &[&str]| warned_once(lines, src, "could not decode image file"));
+    }
+
+    /// An embedded image is not preloaded, so a cut-off one is only found while
+    /// drawing. It must not take the rest of the frame down with it.
+    #[tracing_test::traced_test] // before rstest, which would keep `logs_assert` out of the body
+    #[rstest::rstest]
+    #[case::img_src("img_src", 64, |uri| serde_json::json!({
+        "type": "img",
+        "src": uri,
+        "style": {"width": 24, "height": 24}
+    }))]
+    #[case::css_background("css_background", 48, |uri| serde_json::json!({
+        "type": "div",
+        "style": {"width": 24, "height": 24, "backgroundImage": format!("url({uri})")}
+    }))]
+    fn a_cut_off_embedded_image_draws_nothing_and_warns_once(
+        #[case] place: &str,
+        #[case] size: u32,
+        #[case] element: fn(String) -> serde_json::Value,
+    ) {
+        // Both cases log under the test's name, so a span tells their lines apart.
+        let _case = tracing::info_span!("case", place).entered();
+        init_global_ctx(FontConfig::default());
+        let layout = serde_json::json!({
+            "type": "div",
+            "style": {"display": "flex"},
+            "children": [
+                element(png_data_uri(&cut_off_png(size))),
+                {
+                    "type": "div",
+                    "style": {"width": 24, "height": 24, "backgroundColor": "rgb(255, 0, 0)"}
+                }
+            ]
+        });
+
+        let first = super::render_frame(&layout, 48, 48, 1.0);
+        let second = super::render_frame(&layout, 48, 48, 1.0);
+
+        for frame in [&first, &second] {
+            let pixels = frame.as_chunks::<4>().0;
+            let red = pixels.iter().filter(|px| px[..3] == [0, 0, 255]).count();
+            let blank = pixels.iter().filter(|px| px[..3] == [0, 0, 0]).count();
+            assert_eq!((red, blank), (24 * 24, 48 * 48 - 24 * 24));
+        }
+        assert!(first == second, "the two frames differ");
+        logs_assert(|lines: &[&str]| warned_once(lines, place, "could not decode embedded image"));
     }
 }
