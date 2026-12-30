@@ -195,7 +195,9 @@ fn publish_field(width: u32, height: u32) {
             bgrx.extend_from_slice(&[t as u8, (255 - t) as u8, 128, 0]);
         }
     }
-    backdrop::publish_wallpaper(&spec, std::sync::Arc::new(bgrx), width, height);
+    let frame = std::sync::Arc::new(bgrx);
+    backdrop::record_wallpaper(&spec, &frame, width, height);
+    assert!(backdrop::hold(OUTPUT));
 }
 
 fn wallpaper_spec(width: u32, height: u32) -> SurfaceSpec {

@@ -81,12 +81,14 @@ fn backdrop_content() -> serde_json::Value {
 }
 
 fn publish(output: &str, pixels: Vec<u8>) {
-    tauler::backdrop::publish_wallpaper(
+    let frame = std::sync::Arc::new(pixels);
+    tauler::backdrop::record_wallpaper(
         &spec(SurfaceKind::Wallpaper, "wall", output, 0, WALL, WALL),
-        std::sync::Arc::new(pixels),
+        &frame,
         WALL,
         WALL,
     );
+    assert!(tauler::backdrop::hold(output));
 }
 
 /// Render `p` exactly as the pipeline does: crop first, then render against it.

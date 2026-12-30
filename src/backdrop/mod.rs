@@ -2,14 +2,25 @@
 //!
 //! Each panel is rasterized into its own isolated buffer, so by default there is
 //! literally nothing behind it — `backdrop-blur` would blur transparent black.
-//! This module closes that gap: when a `<wallpaper>` is rendered, its pixels are
-//! published here; when a panel on the same Screen is rendered, the slice of
+//! This module closes that gap: when a `<wallpaper>` is rendered, its frame is
+//! recorded here; when a panel on the same Screen is rendered, the slice of
 //! wallpaper it covers is handed to that render as the `root-bg` image, which the
 //! layout references as `<img src="tauler:root-bg">`.
 //!
 //! A wallpaper's frame is tens of megabytes at 4K, so it is held only while a panel
 //! on its Screen names `tauler:root-bg` ([`names_root_bg`]), and a panel's crop only
 //! while that panel does. [`crate::surface::SurfaceSets`] decides that each pass.
+//!
+//! A frame that is not held is still remembered, by a `Weak` that keeps no pixels
+//! alive. If something else keeps the frame, [`hold`] takes it back, and a popup
+//! opens without the wallpaper being drawn again. The Wayland and macOS backends
+//! keep the frame they show, and the render worker's cache may keep it too. X11
+//! copies the pixels to the server and drops the frame, so there the wallpaper is
+//! usually drawn again.
+//!
+//! Every wallpaper frame is recorded, held or not. So the remembered frame is always
+//! the latest one, and a wallpaper that changed while a popup was closed is not
+//! shown stale when it opens.
 //!
 //! The crop is *returned*, not installed into a global: `root-bg` is a single
 //! key, so a module that installed it would make every render depend on which
@@ -25,7 +36,7 @@
 
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, OnceLock, RwLock};
+use std::sync::{Arc, OnceLock, RwLock, Weak};
 
 use serde_json::Value;
 use takumi::prelude::ImageSource;
@@ -50,10 +61,13 @@ pub struct Backdrop {
     pub image: ImageSource,
 }
 
-/// A rendered wallpaper, kept so panels over it can sample what they cover.
+/// The latest frame of a wallpaper, for panels over it to sample.
 struct Wallpaper {
     rect: Rect,
-    bgrx: Arc<Vec<u8>>,
+    /// The frame's BGRX pixels, for as long as anything keeps them.
+    bgrx: Weak<Vec<u8>>,
+    /// The same pixels, kept alive here while a panel shows them.
+    held: Option<Arc<Vec<u8>>>,
     generation: u64,
 }
 
@@ -117,12 +131,11 @@ pub fn names_root_bg(content: &Value) -> bool {
     }
 }
 
-/// Record a rendered wallpaper so panels on its Screen can sample it.
+/// Record the frame just drawn for the wallpaper `spec`, under a new generation.
 ///
-/// Takes the frame's `Arc` rather than a slice: the buffer is shared with the
-/// `SurfaceFrame` on its way to the display, so publishing costs a refcount
-/// bump and no pixels.
-pub fn publish_wallpaper(spec: &SurfaceSpec, bgrx: Arc<Vec<u8>>, width: u32, height: u32) {
+/// This replaces any earlier frame and does not keep the new one alive. Call
+/// [`hold`] while the caller still has the frame to let panels sample it.
+pub fn record_wallpaper(spec: &SurfaceSpec, bgrx: &Arc<Vec<u8>>, width: u32, height: u32) {
     let Some(output) = spec.output.clone() else {
         return;
     };
@@ -135,24 +148,39 @@ pub fn publish_wallpaper(spec: &SurfaceSpec, bgrx: Arc<Vec<u8>>, width: u32, hei
                 width,
                 height,
             },
-            bgrx,
+            bgrx: Arc::downgrade(bgrx),
+            held: None,
             generation: next_generation(),
         },
     );
 }
 
-/// Whether the wallpaper on `output` is held for panels to sample.
-pub fn is_published(output: &str) -> bool {
-    registry().read().unwrap().contains_key(output)
+/// Keep the wallpaper on `output` for panels to sample, until [`release`].
+///
+/// Returns whether it is held now. `false` means its frame is gone, or none was
+/// recorded, so it has to be drawn again. The generation does not change: these are
+/// the pixels it was given to. The frame is shared, not copied.
+pub fn hold(output: &str) -> bool {
+    let mut guard = registry().write().unwrap();
+    let Some(wallpaper) = guard.get_mut(output) else {
+        return false;
+    };
+    if wallpaper.held.is_none() {
+        wallpaper.held = wallpaper.bgrx.upgrade();
+    }
+    wallpaper.held.is_some()
 }
 
-/// Let go of the wallpaper held for `output`, if any.
-pub fn unpublish(output: &str) {
-    registry().write().unwrap().remove(output);
+/// Stop holding the wallpaper on `output`. It stays recorded, so [`hold`] can take
+/// it back while something else keeps its frame.
+pub fn release(output: &str) {
+    if let Some(wallpaper) = registry().write().unwrap().get_mut(output) {
+        wallpaper.held = None;
+    }
 }
 
 /// The generation of the wallpaper `spec` shows, or 0 if it shows none: there is
-/// none behind it, or its content does not name [`ROOT_BG_KEY`].
+/// none held behind it, or its content does not name [`ROOT_BG_KEY`].
 ///
 /// No cropping, no decode, and the content is searched only when there is a
 /// wallpaper to show. The reconciler calls this on every panel every tick to answer
@@ -165,7 +193,12 @@ pub fn generation_for(spec: &SurfaceSpec) -> u64 {
     let Some(output) = spec.output.as_deref() else {
         return 0;
     };
-    let generation = registry().read().unwrap().get(output).map(|w| w.generation);
+    let generation = registry()
+        .read()
+        .unwrap()
+        .get(output)
+        .filter(|w| w.held.is_some())
+        .map(|w| w.generation);
     generation
         .filter(|_| names_root_bg(&spec.content))
         .unwrap_or(0)
@@ -194,6 +227,7 @@ fn shown_crop(spec: &SurfaceSpec, phys: (u32, u32)) -> Option<Backdrop> {
     let output = spec.output.as_deref()?;
     let guard = registry().read().unwrap();
     let wallpaper = guard.get(output)?;
+    let bgrx = wallpaper.held.as_ref()?;
     // The wallpaper spans its whole Screen, so its rect *is* the Screen's rect —
     // enough to place an anchored panel without consulting the output map.
     let wall = wallpaper.rect;
@@ -220,7 +254,7 @@ fn shown_crop(spec: &SurfaceSpec, phys: (u32, u32)) -> Option<Backdrop> {
     }
 
     let slice = crop_bgrx_to_rgba(
-        &wallpaper.bgrx,
+        bgrx,
         wall.width,
         wall.height,
         (px - wall.x) as i32,
@@ -239,7 +273,8 @@ fn shown_crop(spec: &SurfaceSpec, phys: (u32, u32)) -> Option<Backdrop> {
     })
 }
 
-/// Drop everything held for a surface that has gone away.
+/// Drop everything kept for a surface that has gone away, including the record of a
+/// wallpaper.
 ///
 /// Both maps are keyed by ids that live as long as the layout names them, so
 /// without this a session that cycles through panels grows a crop per panel and
@@ -248,7 +283,7 @@ pub fn forget(spec: &SurfaceSpec) {
     crops().write().unwrap().remove(&spec.id);
     if spec.kind == SurfaceKind::Wallpaper {
         if let Some(output) = spec.output.as_deref() {
-            unpublish(output);
+            registry().write().unwrap().remove(output);
         }
     }
 }
