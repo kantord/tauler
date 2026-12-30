@@ -17,6 +17,13 @@ pub enum WindowEvent {
         y_logical: f32,
         button: MouseButton,
     },
+    /// A button came up. Carries no position: it only stops the button counting
+    /// as held.
+    Release {
+        button: MouseButton,
+    },
+    /// The pointer left a panel, so releases outside it will not be reported.
+    PointerLeft,
     OutputsChanged,
 }
 

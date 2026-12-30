@@ -35,8 +35,9 @@ COPY . .
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
     --mount=type=cache,target=/build/target \
     cargo build --release -p tauler -p tauler-i3 \
+    && cargo build --release -p tauler-e2e --bin e2e-pointer \
     && mkdir -p /artifacts \
-    && cp target/release/tauler target/release/tauler-i3 /artifacts/
+    && cp target/release/tauler target/release/tauler-i3 target/release/e2e-pointer /artifacts/
 
 # The tiny a11y probe is plain C against libatspi — no runtime besides the
 # client library, which at-spi2-core pulls in. Compiled here so the runtime
@@ -92,6 +93,10 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
         sway \
         grim \
     && rm -rf /var/lib/apt/lists/*
+
+# Sway here has no input devices, so a scenario that clicks brings its own
+# pointer (see tauler-e2e/src/bin/e2e-pointer.rs).
+COPY --from=builder /artifacts/e2e-pointer /usr/local/bin/
 
 ENV XDG_RUNTIME_DIR=/run/user/0 \
     WAYLAND_DISPLAY=wayland-1 \
