@@ -157,6 +157,10 @@ pub const KNOB_SHIM_JS: &str = r#"
     };
 "#;
 
+/// The props the shim reads, as TypeScript. Kept in step with it by a test in
+/// `crate::typescript`.
+pub const KNOB_SHIM_PROPS: &str = "value?: number; step?: number; on_change?: (value: number) => TaulerEvents; class?: string | null";
+
 /// Puts both halves in place: the Rust renderer under `__ui_knob`, and the shim that
 /// `@ui/knob` actually exports.
 #[cfg(feature = "quickjs")]

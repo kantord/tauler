@@ -31,10 +31,14 @@ fn to_js<T: Serialize + ?Sized>(value: &T) -> Result<JsValue, JsValue> {
     Ok(value.serialize(&serializer)?)
 }
 
-/// Push a Stream value in. The whole of the Transport's write side.
+/// Push a Stream value in, and say whether it changed. The whole of the Transport's write
+/// side.
 #[wasm_bindgen(js_name = taulerSetStreamValue)]
-pub fn set_stream_value(bin: String, script: Option<String>, line: String) {
-    STREAM_VALUES.with(|v| v.borrow_mut().insert((bin, script), line));
+pub fn set_stream_value(bin: String, script: Option<String>, line: String) -> bool {
+    STREAM_VALUES.with(|v| {
+        let old = v.borrow_mut().insert((bin, script), line.clone());
+        old.as_ref() != Some(&line)
+    })
 }
 
 /// `globalThis.useStringStream`.

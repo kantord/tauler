@@ -102,6 +102,9 @@ pub trait UiComponent {
 
     fn render(props: Self::Props) -> Self::Output;
 
+    /// The props as TypeScript, for [`crate::typescript`].
+    fn props() -> Vec<crate::typescript::Prop>;
+
     fn render_from_value(v: serde_json::Value) -> Self::Output {
         Self::render(serde_json::from_value(v).unwrap_or_default())
     }

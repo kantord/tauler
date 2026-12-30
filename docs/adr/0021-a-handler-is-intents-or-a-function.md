@@ -77,6 +77,9 @@ forever hangs the bar the way a bad render function already can. A throwing hand
 caught, logged, and dispatches nothing — a click that does nothing beats a bar that
 dies.
 
+> Partly superseded by the amendment below: an endless loop no longer hangs the bar, in a
+> handler or in a render function.
+
 **Two shapes to read.** Someone reading a layout has to recognise both forms. The
 alternative was making every handler a function, which would have rewritten every `on_click`
 in every layout, every doc page and every test to add `() =>` in front of a value that needs
@@ -85,3 +88,18 @@ no computation.
 **The escape hatch is general.** Anything that wants to compute intents from a pointer now
 can, without a runtime change: an XY pad, a colour field, a two-axis pan. That generality is
 the whole reason this was preferred over a mapping spec.
+
+## Amendment: a handler and a layout run have a time limit
+
+A handler that runs for 250 ms is stopped and treated as one that threw: its Store writes
+are undone, it dispatches nothing, and the log names it. A layout run gets 2 seconds,
+whether it is the file loading or a render, and one that is stopped counts as failed, so
+the last good layout stays on screen with its handlers.
+
+Both limits exist to end runaway code, not to budget slow code. A handler normally takes
+microseconds and a render about a millisecond. The clock is the processor time the thread
+used, so waiting for a subprocess, or for a busy machine, does not count. `src/time_limit.rs`
+holds the limits and the reasons.
+
+Stopping needs QuickJS's interrupt handler, so none of this applies to a page, where the
+browser's own engine runs the layout file ([0027](0027-the-browsers-own-engine-runs-the-layout-file.md)).

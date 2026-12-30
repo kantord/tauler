@@ -169,6 +169,10 @@ pub const SCROLL_AREA_SHIM_JS: &str = r#"
     };
 "#;
 
+/// The props the shim reads, as TypeScript. Kept in step with it by a test in
+/// `crate::typescript`.
+pub const SCROLL_AREA_SHIM_PROPS: &str = "children?: TaulerNode; scroll_top?: number; content_height: number; viewport_height: number; on_change?: (value: number) => TaulerEvents; show_scrollbar?: boolean | null; class?: string | null";
+
 /// Puts both halves in place: the Rust renderer under `__ui_scroll_area`, and the
 /// shim that `@ui/scroll-area` actually exports.
 #[cfg(feature = "quickjs")]

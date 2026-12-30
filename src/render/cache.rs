@@ -9,6 +9,9 @@
 //! whoever wanted it — which is what lets every tick re-render everything (ADR
 //! 0007) at no cost when nothing changed.
 //!
+//! Handlers (`on_*`) are left out of the key. They never change a pixel, but
+//! their numbers can change on any tick, which would miss for no reason.
+//!
 //! The backdrop widens the key to `(generation, rect)`. The generation stops a
 //! stale hit once the wallpaper moves underneath, and the rect keeps two
 //! same-size, same-content panels from colliding on one entry and being served
@@ -29,6 +32,7 @@ use std::sync::Arc;
 
 use super::worker::RenderRequest;
 use crate::config::MemoryConfig;
+use crate::layout::html::without_handlers;
 use crate::layout::Rect;
 
 /// What makes two renders the same render.
@@ -48,7 +52,7 @@ struct FrameKey {
 impl FrameKey {
     fn of(request: &RenderRequest) -> Self {
         FrameKey {
-            content: json_canon::to_string(&request.content).unwrap_or_default(),
+            content: json_canon::to_string(&without_handlers(&request.content)).unwrap_or_default(),
             width: request.width,
             height: request.height,
             dpr: request.dpr,
@@ -311,6 +315,43 @@ mod tests {
         assert!(
             Arc::ptr_eq(&before, &after),
             "a chart redrawing somewhere must not cost every other frame a repaint"
+        );
+    }
+
+    /// Every Tick numbers the Handlers afresh, and no Handler changes a pixel.
+    #[test]
+    fn a_frame_is_the_same_whatever_its_handlers_are() {
+        let button =
+            |label: &str, on_click: serde_json::Value, on_drag: serde_json::Value| RenderRequest {
+                content: serde_json::json!({
+                    "type": "div",
+                    "children": [{
+                        "type": "div",
+                        "on_click": on_click,
+                        "on_drag": on_drag,
+                        "children": [label]
+                    }]
+                }),
+                ..request(10, 10)
+            };
+        let numbered = |n: u64| serde_json::json!({ "$handler": n });
+        let intents = serde_json::json!([{ "channel": "audio", "event": { "type": "mute" } }]);
+        let mut cache = cache();
+        let before = cache.frame(&button("mute", numbered(1), numbered(2)));
+        let other_text = cache.frame(&button("unmute", numbered(1), numbered(2)));
+        assert!(
+            !Arc::ptr_eq(&before, &other_text),
+            "the text is part of what makes a frame; these must not share an entry"
+        );
+        let renumbered = cache.frame(&button("mute", numbered(7), numbered(8)));
+        assert!(
+            Arc::ptr_eq(&before, &renumbered),
+            "only the Handlers' numbers differ, so the frame must come from the cache"
+        );
+        let with_intents = cache.frame(&button("mute", intents.clone(), intents));
+        assert!(
+            Arc::ptr_eq(&before, &with_intents),
+            "a Handler that is an array of intents must not change the frame either"
         );
     }
 
