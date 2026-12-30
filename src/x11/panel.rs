@@ -283,8 +283,12 @@ impl DisplayManager for X11PanelContext {
         Ok(())
     }
 
-    fn update_image(&mut self, panel: &mut Panel, bgrx: &[u8]) -> Result<(), anyhow::Error> {
-        panel.bgrx = Arc::new(bgrx.to_vec());
+    fn update_image(
+        &mut self,
+        panel: &mut Panel,
+        bgrx: &Arc<Vec<u8>>,
+    ) -> Result<(), anyhow::Error> {
+        panel.bgrx = Arc::clone(bgrx);
         put_image_chunked(
             &self.conn,
             panel.win_id,
@@ -597,7 +601,7 @@ mod tests {
         .expect("create_window must succeed for update_image test");
 
         // Build a minimal BGRX buffer: 10 * 10 * 4 bytes, all zeros.
-        let bgrx = vec![0u8; 10 * 10 * 4];
+        let bgrx = Arc::new(vec![0u8; 10 * 10 * 4]);
         <super::X11PanelContext as DisplayManager>::update_image(&mut ctx, &mut panel, &bgrx)
             .expect("update_image should not return an error");
 
