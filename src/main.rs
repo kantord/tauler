@@ -124,6 +124,11 @@ fn install_panic_hook(log_path: String) {
             use std::io::Write;
             let _ = writeln!(f, "{msg}");
         }
+        // A release build aborts here, so nothing else would stop the subprocesses. Where
+        // panics unwind, one on a side thread doesn't end tauler.
+        if cfg!(panic = "abort") {
+            optative_process_pool::terminate_all();
+        }
     }));
 }
 

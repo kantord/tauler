@@ -172,6 +172,7 @@ fn assert_gone(subprocess: i32) {
 #[case::sigterm(libc::SIGTERM, 110)]
 #[case::sigint(libc::SIGINT, 115)]
 #[case::sighup(libc::SIGHUP, 120)]
+#[case::sigkill(libc::SIGKILL, 135)]
 fn a_signal_ends_tauler_and_its_subprocess(#[case] signal: i32, #[case] display_base: u32) {
     let Some((mut tauler, subprocess)) = Tauler::start(display_base, SLEEPS, libc::SIG_DFL) else {
         println!("SKIP: Xvfb not available");
