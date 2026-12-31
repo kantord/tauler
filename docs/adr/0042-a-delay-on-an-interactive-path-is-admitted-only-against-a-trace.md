@@ -93,3 +93,9 @@ judged by this ADR the moment a fix touches a path an input travels: the blockin
 presenter removes both the idle poll and the 0–8 ms input Hop, while a variant that
 lengthened the poll when idle would have added up to 100 ms to the first click after a
 quiet spell. The first was taken; the second is what this ADR exists to refuse.
+
+An 8 ms hold after each batch of display events was measured with the blocking presenter
+and refused too. Under a 1000 Hz drag it cut the CPU from 26 % to 13 % of a core, but
+motion to pixels went from 10.5 to 13.5 ms and a click during a scroll from 3 to 8 ms.
+A flood is still bounded without it: pings collapse into one wakeup, and the Coalescing
+floor and the Repaint floor limit passes and repaints.
