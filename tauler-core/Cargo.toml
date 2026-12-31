@@ -3,6 +3,7 @@ name = "tauler-core"
 description = "The part of tauler that draws nothing: UI components, the theme layer, and the DOM walk"
 keywords = ["tauler", "statusbar", "jsx", "components", "wasm"]
 categories = ["gui", "wasm"]
+readme = "README.md"
 edition = "2021"
 # Not `version.workspace = true`: tauler-core frequently has no commits of its
 # own on a cycle where a dependent (tauler) bumps for unrelated reasons, and

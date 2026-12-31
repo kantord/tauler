@@ -37,6 +37,7 @@ exclude = [
     "/AGENTS.md",
     "/CLAUDE.md",
     "/VISION.md",
+    "/deny.toml",
     "/justfile",
     "/renovate.json",
     "/.pre-commit-config.yaml",

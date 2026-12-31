@@ -117,6 +117,23 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y libwayland-dev libxkbcommon-dev libfontconfig-dev libxcb1-dev pkg-config
+      # Cargo packages only what is inside a crate's own folder, so each crate links to the
+      # license files at the root of the repository.
+      - name: Check that every published crate carries its license files
+        run: |
+          missing=$(cargo metadata --no-deps --format-version 1 |
+            jq -r '.packages[] | select(.publish != []) | .name' |
+            while read -r crate; do
+              files=$(cargo package --list -p "$crate")
+              for license in LICENSE-APACHE LICENSE-MIT; do
+                grep -qx "$license" <<< "$files" || echo "$crate: $license"
+              done
+            done)
+          if [ -n "$missing" ]; then
+            echo "Published crates that would ship without a license file:"
+            echo "$missing"
+            exit 1
+          fi
       # The registry cache above can hold an unpacked copy of a workspace crate at an
       # unpublished version, left by an earlier run. Same immutability assumption, same
       # stale-source failure, so drop those before packaging.
@@ -142,6 +159,9 @@ jobs:
           key: ${{ runner.os }}-cargo-audit-${{ hashFiles('**/Cargo.lock') }}
       - run: cargo install --locked cargo-audit
       - run: cargo audit
+      - run: cargo install --locked cargo-deny
+      # Allowed licenses: deny.toml
+      - run: cargo deny --locked check licenses
 
   test:
     runs-on: ubuntu-latest
