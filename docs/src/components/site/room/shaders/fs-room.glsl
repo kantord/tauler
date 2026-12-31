@@ -61,7 +61,12 @@ int hitPrim;
 #include <pathtracing_quad_intersect>
 
 /* ---------------- procedural helpers ---------------- */
-float hash13(vec3 p) { p = fract(p * 0.1031); p += dot(p, p.zyx + 31.32); return fract((p.x + p.y) * p.z); }
+// A hash of p, to 1/1024, in [0, 1): MurmurHash3's finalizer, which is in the public domain
+// (https://github.com/aappleby/smhasher/blob/master/src/MurmurHash3.cpp), over each axis in turn.
+float hash13(vec3 p) {
+	uvec3 q = uvec3(ivec3(floor(p * 1024.0 + 0.5)));
+	return float(mixBits(q.x ^ mixBits(q.y ^ mixBits(q.z + 0x9e3779b9u))) >> 8u) * (1.0 / 16777216.0);
+}
 float vnoise(vec3 p) {
 	vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
 	return mix(mix(mix(hash13(i), hash13(i + vec3(1,0,0)), f.x), mix(hash13(i + vec3(0,1,0)), hash13(i + vec3(1,1,0)), f.x), f.y),
@@ -121,7 +126,8 @@ vec3 okToLin(vec3 c) {
 	            -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s,
 	            -0.0041960863 * l - 0.7034186147 * m + 1.7076147010 * s);
 }
-float ihash(ivec2 p, float salt) { return hash13(vec3(vec2(p) + 0.5, uSeed * 17.0 + salt)); }
+// The offset is picked for the hues it gives the walls and floor at the site's seed (18).
+float ihash(ivec2 p, float salt) { return hash13(vec3(vec2(p) + 0.5, uSeed * 17.0 + salt + 1720567.0)); }
 // hue index of a lattice corner (one of uCellHues evenly spaced ring hues)
 float cornerHue(ivec2 c) { return floor(ihash(c, 1.0) * uCellHues); }
 vec3 backdropAlbedo(vec2 q) {

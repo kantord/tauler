@@ -419,7 +419,17 @@ precision highp int;
 uniform float uLeafMat[16];   // each leaf's code, from the scene (ROOM_SCENE.leafMats): maturity in 64ths + 64 * freshness in 16ths + 1024 if torn + 2048 * age (0..2)
 #define LEAF_RES 256.0
 
-float hash13(vec3 p) { p = fract(p * 0.1031); p += dot(p, p.zyx + 31.32); return fract((p.x + p.y) * p.z); }
+// A hash of p, to 1/1024, in [0, 1): MurmurHash3's finalizer, which is in the public domain
+// (https://github.com/aappleby/smhasher/blob/master/src/MurmurHash3.cpp), over each axis in turn.
+uint mixBits(uint h) {
+	h ^= h >> 16u; h *= 0x85ebca6bu;
+	h ^= h >> 13u; h *= 0xc2b2ae35u;
+	return h ^ (h >> 16u);
+}
+float hash13(vec3 p) {
+	uvec3 q = uvec3(ivec3(floor(p * 1024.0 + 0.5)));
+	return float(mixBits(q.x ^ mixBits(q.y ^ mixBits(q.z + 0x9e3779b9u))) >> 8u) * (1.0 / 16777216.0);
+}
 
 // Lateral veins are the lines X = s + |Y| (C0 + C1 s) + K Y^2 leaving the midrib at s; the margin
 // sits at |Y| = marginY(s) along each vein, so splits and holes can follow the veins exactly.

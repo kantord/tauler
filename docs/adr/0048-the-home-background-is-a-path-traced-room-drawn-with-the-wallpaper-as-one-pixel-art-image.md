@@ -234,8 +234,11 @@ blue-noise texture is replaced (see "Cost"). The scene
 is first-party: it began as a standalone page made for this site by its author, and its
 path-tracing shader (`room/shaders/fs-room.glsl`), scene description (`room/room-scene.js`),
 the plant, the materials and the denoise are the site's own code. The renderer's page
-loop is ported into `room/room.ts`; every change to its shaders is a load-time
+loop is ported into `room/room.ts`; almost every change to its shaders is a load-time
 edit (`room/room-shader.ts`) at an anchor that must appear exactly once, so an upstream change fails loudly.
+Two are made in the vendored file, for its licenses: the chunks the room does not include are left out,
+because several credit code from other projects, and `rng()` is our own, because upstream's came from
+Shadertoy without a license we could confirm.
 The GLSL ships without its comments (`scripts/strip-glsl-comments.mjs`, run by `src/lib/site-script.ts`,
 removes about a third of the renderer's chunks), and the edits run on what ships, so every
 anchor is code: an anchor on a comment would match in the source and miss on the page.
