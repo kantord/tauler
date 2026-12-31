@@ -1,6 +1,9 @@
 [workspace]
 members = [".", "tauler-core", "tauler-web", "tauler-i3", "tauler-aerospace", "tauler-notify", "tauler-ui-macro", "tauler-docgen", "tauler-screenshot", "tauler-accumulate", "tauler-e2e", "tauler-web-e2e", "tauler-configgen", "taulerbox"]
 resolver = "2"
+# A workspace of its own, because it cannot share a lockfile with this one: see the
+# comment at the top of its manifest.
+exclude = ["tauler-type-check"]
 
 [workspace.package]
 version = "0.13.4"

@@ -72,6 +72,26 @@ jobs:
             exit 1
           fi
 
+  # Not a member of the root workspace (see its manifest), so no other job covers it.
+  type-check:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: tauler-type-check
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+        with:
+          toolchain: "1.101.0"
+          components: rustfmt, clippy
+      - name: Check formatting
+        run: cargo fmt --check
+      - name: Clippy
+        run: cargo clippy --all-targets -- -D warnings
+      # One of the tests checks every example and fixture layout in this repository.
+      - name: Test
+        run: cargo test
+
   package:
     runs-on: ubuntu-latest
     steps:

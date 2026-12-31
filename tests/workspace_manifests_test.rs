@@ -139,12 +139,12 @@ fn dockerfile_rust_version(dockerfile: &str) -> String {
         .to_string()
 }
 
-/// The `rust-version` under `[workspace.package]`.
-fn workspace_rust_version(root_manifest: &str) -> String {
-    let line = root_manifest
+/// The `rust-version` a manifest declares.
+fn manifest_rust_version(manifest: &str) -> String {
+    let line = manifest
         .lines()
         .find(|l| l.starts_with("rust-version ="))
-        .expect("the root manifest declares rust-version");
+        .expect("the manifest declares rust-version");
     line.split('"').nth(1).unwrap().to_string()
 }
 
@@ -193,11 +193,20 @@ fn rust_versions_agree_across_files() {
     );
 
     let manifest = fs::read_to_string(root.join("Cargo.toml")).unwrap();
-    let msrv = workspace_rust_version(&manifest);
+    let msrv = manifest_rust_version(&manifest);
     assert!(
         version_tuple(&msrv) <= version_tuple(&toolchain),
         "Cargo.toml rust-version {msrv} is newer than the pinned toolchain {toolchain}, so CI \
          could not build it; fix rust-version in Cargo.toml (Renovate normally does this)"
+    );
+
+    let type_check = manifest_rust_version(
+        &fs::read_to_string(root.join("tauler-type-check/Cargo.toml")).unwrap(),
+    );
+    assert_eq!(
+        type_check, msrv,
+        "tauler-type-check/Cargo.toml has its own rust-version, {type_check}, but the workspace \
+         has {msrv}; make them equal (Renovate normally does this)"
     );
 
     let readme = readme_rust_version(&fs::read_to_string(root.join("README.md")).unwrap());

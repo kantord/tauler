@@ -103,3 +103,27 @@ path = "src/main.rs"
         "a target path was mangled:\n{rewritten}"
     );
 }
+
+/// It is outside the workspace, so release-plz never moves its requirement.
+#[test]
+fn gives_tauler_type_check_the_current_tauler_core() {
+    let root = tempfile::tempdir().unwrap();
+    write(&root.path().join("Cargo.toml"), ROOT_MANIFEST);
+    write(
+        &root.path().join("tauler-core/Cargo.toml"),
+        "[package]\nname = \"tauler-core\"\nversion = \"0.5.0\"\n",
+    );
+    let manifest = root.path().join("tauler-type-check/Cargo.toml");
+    write(
+        &manifest,
+        "[dependencies]\ntauler-core = { path = \"../tauler-core\", version = \"0.4.3\" }\n",
+    );
+
+    run(root.path());
+
+    let rewritten = fs::read_to_string(manifest).unwrap();
+    assert!(
+        rewritten.contains(r#"tauler-core = { path = "../tauler-core", version = "0.5.0" }"#),
+        "{rewritten}"
+    );
+}

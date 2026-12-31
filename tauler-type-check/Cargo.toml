@@ -1,0 +1,53 @@
+# A workspace of its own. The type checker (tsrs) needs exactly icu_normalizer 2.3 and
+# takumi, which draws the bar, needs icu 2.4. One lockfile cannot hold both, as Cargo
+# allows only one 2.x of a crate. Move this into the root workspace once they agree.
+[workspace]
+
+[package]
+name = "tauler-type-check"
+description = "Type-checks tauler layout files, with the TypeScript checker built in"
+keywords = ["tauler", "statusbar", "jsx", "typescript"]
+categories = ["command-line-utilities", "development-tools"]
+edition = "2021"
+version = "0.1.0"
+authors = ["Dániel Kántor <github@daniel-kantor.com>"]
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/kantord/tauler"
+homepage = "https://kantord.github.io/tauler/"
+# renovate: datasource=rust-version depName=rust
+rust-version = "1.101.0"
+
+[package.metadata.binstall]
+pkg-url = "{ repo }/releases/download/{ name }-v{ version }/{ name }-{ target }{ archive-suffix }"
+pkg-fmt = "tgz"
+bin-dir = "{ bin }{ binary-ext }"
+
+[package.metadata.binstall.signing]
+algorithm = "minisign"
+pubkey = "RWSIIxAW8MOpS1/+qA/KhHpVtPwT58dU4A4YY0sw+DN02POargT6PDM0"
+
+[[bin]]
+name = "tauler-type-check"
+path = "src/main.rs"
+
+[dependencies]
+clap = { version = "=4.6.10", features = ["derive"] }
+optative-script = "=0.0.16"
+serde_json = "=1.0.157"
+tauler-core = { path = "../tauler-core", version = "0.4.3" }
+# Compiler internals published in lockstep, with no API stability promised between
+# releases. Bump them together.
+tsrs_ast = "=7.1.0"
+tsrs_compiler = "=7.1.0"
+tsrs_core = "=7.1.0"
+tsrs_execute = "=7.1.0"
+tsrs_vfs = "=7.1.0"
+
+[dev-dependencies]
+tempfile = "=3.27.0"
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+strip = true

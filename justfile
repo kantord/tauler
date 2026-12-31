@@ -130,6 +130,7 @@ install:
     cargo install --path tauler-i3 --locked
     cargo install --path tauler-notify --locked
     cargo install --path tauler-accumulate --locked
+    cargo install --path tauler-type-check
     # Git hooks cannot be committed to .git, so a fresh clone has none until this
     # runs once per clone. Idempotent — safe to re-run. Skipped, with a note,
     # when prek is not installed: hooks would then never run locally, so this
@@ -142,6 +143,7 @@ install-fast:
     cargo install --path tauler-i3 --locked --debug
     cargo install --path tauler-notify --locked --debug
     cargo install --path tauler-accumulate --locked --debug
+    cargo install --path tauler-type-check --debug
 
 # Instructions and allocations per pipeline stage: deterministic, unlike the timing
 # benches. Needs valgrind. See the module docs of benches/cost.rs.
