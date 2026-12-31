@@ -99,8 +99,15 @@ jobs:
         run: cargo build --release -p "$CRATE" --target "$TARGET"
       - name: Package
         run: |
+          set -euo pipefail
           asset="${CRATE}-${TARGET}.tgz"
-          tar -C "target/${TARGET}/release" -czf "$asset" "$BIN"
+          notices=$(mktemp -d)
+          scripts/third-party-notices.py "$TARGET" "$CRATE" > "$notices/THIRD-PARTY-NOTICES.txt"
+          cp LICENSE-APACHE LICENSE-MIT \
+            "$(rustc --print sysroot)/share/doc/rust/COPYRIGHT-library.html" "$notices"
+          # The binary has to stay at the root of the archive: cargo-binstall looks for it there.
+          tar -czf "$asset" -C "$PWD/target/${TARGET}/release" "$BIN" -C "$notices" \
+            LICENSE-APACHE LICENSE-MIT THIRD-PARTY-NOTICES.txt COPYRIGHT-library.html
           echo "ASSET=$asset" >> "$GITHUB_ENV"
       - name: Sign
         env:
