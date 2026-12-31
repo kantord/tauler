@@ -61,3 +61,16 @@ vnc-rs = "=0.6.1"
 # channel; see `spawn_vnc_worker`'s doc comment for why that side needs an
 # async-`recv`-able channel rather than a plain `std::sync::mpsc`).
 tokio = { version = "=1.55.1", features = ["rt-multi-thread", "macros", "net", "time", "sync"] }
+
+# The machine switcher prototype (examples/switch): taulerbox as a small Wayland server that
+# each machine's Sway connects to as an ordinary client. An example and not a second binary,
+# so that none of this is released or added to what taulerbox itself depends on.
+[[example]]
+name = "switch"
+test = true
+
+[target.'cfg(target_os = "linux")'.dev-dependencies]
+smithay = { version = "=0.7.1", default-features = false, features = ["wayland_frontend"] }
+# Same version as tauler-i3, which speaks the same protocol to the same Sway.
+swayipc = "=4.0.0"
+rustix = { version = "=1.1.5", features = ["event"] }
