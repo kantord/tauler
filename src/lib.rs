@@ -12,6 +12,8 @@ pub mod layout;
 pub mod layout_source;
 pub mod managed_set;
 pub mod outbox;
+#[cfg(target_os = "linux")]
+pub mod ping;
 pub mod pkg;
 pub mod pointer;
 pub mod presentation;
@@ -19,6 +21,8 @@ pub mod render;
 pub mod scheme;
 pub mod state;
 pub mod surface;
+#[cfg(all(test, target_os = "linux"))]
+mod test_support;
 mod time_limit;
 pub mod trace;
 pub mod units;

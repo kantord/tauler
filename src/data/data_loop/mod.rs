@@ -105,7 +105,7 @@ impl BuiltInPool {
     fn reconcile(
         &mut self,
         desired: Vec<BuiltInSource>,
-    ) -> ReconcileErrors<String, std::convert::Infallible> {
+    ) -> ReconcileErrors<String, std::io::Error> {
         self.inner.reconcile(desired, &mut (), &mut self.stream_tx)
     }
 }

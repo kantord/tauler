@@ -5,7 +5,7 @@ use crate::backdrop::Backdrop;
 use crate::layout::html::without_handlers;
 use crate::layout::{OutputInfo, Rect, SurfaceKind, SurfaceSpec};
 use crate::managed_set::{Lifecycle, OptativeSet, Reconcile, ReconcileErrors};
-use crate::presentation::{SurfaceCommand, SurfaceFrame};
+use crate::presentation::{CommandSender, SurfaceCommand, SurfaceFrame};
 use crate::render::worker::{RenderJob, RenderRequest};
 use crate::trace::Trace;
 pub use crate::x11::panel::X11PanelContext;
@@ -18,7 +18,7 @@ pub use crate::x11::panel::X11PanelContext;
 /// commands through the worker too would put a `Move` behind whatever it happens
 /// to be drawing.
 pub struct SurfaceOutputs {
-    pub commands: Sender<SurfaceCommand>,
+    pub commands: CommandSender,
     pub jobs: Sender<RenderJob>,
     /// The Trace of the input the current Pass answers, if it is being traced.
     /// Set by [`SurfaceSets::reconcile_all`] for the reconcile's duration so
@@ -597,7 +597,7 @@ mod tests {
         });
         TestOutputs {
             outputs: SurfaceOutputs {
-                commands,
+                commands: commands.into(),
                 jobs,
                 trace: None,
             },

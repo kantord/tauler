@@ -62,14 +62,13 @@ be two implementations sharing a name, and a Linux-only one at that; it is not b
 
 The one shared piece of code is the command sender into a **Presenter**: a plain channel
 plus "and wake the receiver", the pattern `PresenterEvents` already uses in the other
-direction. On Linux the wake is a ping into the presenter's event loop (calloop, already
-compiled through smithay-client-toolkit, and confined to `src/presenter/`); on macOS it
-is winit's `EventLoopProxy`; in tests it is nothing. The presenters keep the same shape
-on all three platforms — block on commands and display events together, a `Shutdown`
-message ends the loop — and each platform's own event loop provides the blocking. The
-display half of each presenter stays per platform, because the platforms genuinely
-differ there; sharing it would be a separate refactor of the macOS backend onto
-`DisplayManager`, not part of this rule.
+direction. On Linux the wake is a ping on an eventfd that the presenter's `poll(2)`
+waits on together with the display socket; on macOS it is winit's `EventLoopProxy`; in
+tests it is nothing. The presenters keep the same shape on all three platforms — block
+on commands and display events together, a `Shutdown` message ends the loop — and each
+platform's own event loop provides the blocking. The display half of each presenter
+stays per platform, because the platforms genuinely differ there; sharing it would be a
+separate refactor of the macOS backend onto `DisplayManager`, not part of this rule.
 
 ## Consequences
 
@@ -79,9 +78,9 @@ changes (ADR 0007, 0011, 0023) outside any optimization pass; a layout author wh
 a Control to repaint cheaply gives it a small Panel of its own, which ADR 0011 already
 names as the author's lever.
 
-A stop is a source. The reconciler, its watchdog and the `tauler:outputs` thread sleep
-in 50 ms slices today so that a stop flag is noticed; under this rule the stop is a
-channel or a pipe end they block on, and the slices go.
+A stop is a source. The reconciler, its watchdog and the `tauler:outputs` thread used to
+sleep in 50 ms slices so that a stop flag was noticed; under this rule the stop is a
+channel or a pipe end they block on, and the slices are gone.
 
 The main loop's 2 ms coalescing floor (ADR 0024) is an unconditional sleep during which
 no input can wake the thread. ADR 0024 admitted it by argument; under this ADR it keeps

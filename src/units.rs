@@ -8,11 +8,11 @@
 
 use std::collections::HashMap;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::mpsc::{self, RecvTimeoutError};
 use std::sync::Arc;
 use std::sync::RwLock;
 use std::thread::JoinHandle;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use serde_json::Value;
 
@@ -269,10 +269,7 @@ fn json_key(value: &Value) -> String {
 /// loop so both runtimes read the same data.
 pub type SharedStreamValues = Arc<RwLock<HashMap<(String, Option<String>), String>>>;
 
-/// How often a sleeping reconciler thread notices it has been asked to stop.
-const STOP_POLL: Duration = Duration::from_millis(50);
-
-/// How long a Sweep may run before the watchdog starts saying so.
+/// How long a Sweep may run before the watchdog says so, and how often it repeats it.
 ///
 /// A hook is allowed to be slow — `gaming_mode_exit.sh` on this desktop polls for
 /// up to forty seconds and that is correct behaviour — so this is not a timeout
@@ -288,7 +285,8 @@ const SWEEP_WATCHDOG_AFTER: Duration = Duration::from_secs(60);
 /// and a Sweep never touches the Dom, so a hook that takes forty seconds shows up
 /// as "converged late", not as a dropped frame. Dropping this stops the thread.
 pub struct Reconciler {
-    stop: Arc<AtomicBool>,
+    /// Never sent on: dropping it is what tells the thread to stop.
+    stop: Option<mpsc::Sender<()>>,
     handle: Option<JoinHandle<()>>,
     watchdog: Option<JoinHandle<()>>,
 }
@@ -307,16 +305,12 @@ impl Reconciler {
         pkg_ctx: Option<crate::pkg::PackageContext>,
         state: crate::jsx::SharedState,
     ) -> Self {
-        let stop = Arc::new(AtomicBool::new(false));
-        let stop_thread = Arc::clone(&stop);
-        // Milliseconds since the epoch at which the Sweep in flight began, or 0
-        // when none is. Read by the watchdog, which cannot ask the thread.
-        let started = Arc::new(AtomicU64::new(0));
-        let started_watchdog = Arc::clone(&started);
-        let stop_watchdog = Arc::clone(&stop);
+        let (stop, stopped) = mpsc::channel::<()>();
+        // One message when a Sweep starts and one when it ends.
+        let (sweeps, sweeps_rx) = mpsc::channel::<()>();
         let watchdog = std::thread::Builder::new()
             .name("tauler-reconciler-watchdog".into())
-            .spawn(move || watch_sweeps(&started_watchdog, &stop_watchdog))
+            .spawn(move || watch_sweeps(&sweeps_rx))
             .expect("spawning the reconciler watchdog");
         let handle = std::thread::Builder::new()
             .name("tauler-reconciler".into())
@@ -341,20 +335,25 @@ impl Reconciler {
                     }
                 };
                 let mut swept: Option<(HashMap<_, _>, SweepReport)> = None;
-                while !stop_thread.load(Ordering::Relaxed) {
-                    let values = stream_values.read().unwrap().clone();
+                let mut due = Duration::ZERO;
+                while stopped.recv_timeout(due) == Err(RecvTimeoutError::Timeout) {
                     // A layout that declared no Units cannot start declaring one
-                    // until its data changes, so re-evaluating it is pure waste —
+                    // until its data changes, so re-evaluating it is pure waste,
                     // and the layout being evaluated is the user's, in a runtime
                     // that has a shell.
-                    let idle = matches!(&swept, Some((last, r)) if r.units == 0 && *last == values);
-                    if idle {
-                        sleep_until_due(IDLE_POLL, &stop_thread);
+                    let changed = {
+                        let current = stream_values.read().unwrap();
+                        let idle =
+                            matches!(&swept, Some((last, r)) if r.units == 0 && *last == *current);
+                        (!idle).then(|| current.clone())
+                    };
+                    let Some(values) = changed else {
+                        due = IDLE_POLL;
                         continue;
-                    }
-                    started.store(now_millis(), Ordering::Relaxed);
+                    };
+                    let _ = sweeps.send(());
                     let report = sweep(&evaluator, &values);
-                    started.store(0, Ordering::Relaxed);
+                    let _ = sweeps.send(());
                     tracing::debug!(
                         entered = report.entered,
                         updated = report.updated,
@@ -363,13 +362,13 @@ impl Reconciler {
                         next_sweep_ms = report.next_sweep.as_millis(),
                         "sweep"
                     );
-                    sleep_until_due(report.next_sweep, &stop_thread);
+                    due = report.next_sweep;
                     swept = Some((values, report));
                 }
             })
             .expect("spawning the reconciler thread");
         Self {
-            stop,
+            stop: Some(stop),
             handle: Some(handle),
             watchdog: Some(watchdog),
         }
@@ -383,54 +382,32 @@ impl Reconciler {
 /// not in the interpreter, so `rquickjs`'s interrupt handler never gets a turn.
 /// Turning "nothing converges and nobody knows why" into a log line naming the
 /// Unit is the whole job.
-fn watch_sweeps(started: &AtomicU64, stop: &AtomicBool) {
-    while !stop.load(Ordering::Relaxed) {
-        std::thread::sleep(STOP_POLL);
-        let at = started.load(Ordering::Relaxed);
-        if at == 0 {
-            continue;
-        }
-        let running = now_millis().saturating_sub(at);
-        if running >= SWEEP_WATCHDOG_AFTER.as_millis() as u64 {
+///
+/// Ends when the reconciler thread does, which drops the other end of `sweeps`.
+fn watch_sweeps(sweeps: &mpsc::Receiver<()>) {
+    while sweeps.recv().is_ok() {
+        let started = Instant::now();
+        while sweeps.recv_timeout(SWEEP_WATCHDOG_AFTER) == Err(RecvTimeoutError::Timeout) {
             tracing::error!(
-                running_secs = running / 1000,
+                running_secs = started.elapsed().as_secs(),
                 "a Sweep has not returned. Every other Unit waits for it"
             );
         }
     }
 }
 
-/// Milliseconds since the epoch. Only ever subtracted from itself.
-fn now_millis() -> u64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_millis() as u64)
-        .unwrap_or(0)
-}
-
 impl Drop for Reconciler {
     fn drop(&mut self) {
-        self.stop.store(true, Ordering::Relaxed);
-        if let Some(watchdog) = self.watchdog.take() {
-            let _ = watchdog.join();
-        }
+        drop(self.stop.take());
         if let Some(handle) = self.handle.take() {
             // A Sweep in flight is waited out rather than cut short: a hook is
             // half-way through changing the world and nothing can undo that
             // safely (ADR 0035).
             let _ = handle.join();
         }
-    }
-}
-
-/// Sleep in slices, so a stop is noticed within [`STOP_POLL`] however long the
-/// refresh interval is.
-fn sleep_until_due(due: Duration, stop: &AtomicBool) {
-    let mut left = due;
-    while !left.is_zero() && !stop.load(Ordering::Relaxed) {
-        let slice = left.min(STOP_POLL);
-        std::thread::sleep(slice);
-        left -= slice;
+        if let Some(watchdog) = self.watchdog.take() {
+            let _ = watchdog.join();
+        }
     }
 }
 
@@ -1128,6 +1105,93 @@ mod tests {
         assert!(
             updates >= 3,
             "the thread must keep sweeping while the world disagrees: saw {updates}"
+        );
+    }
+
+    /// A Reconciler that has done its first Sweep and has nothing due for a minute.
+    fn swept_reconciler(dir: &std::path::Path) -> crate::units::Reconciler {
+        let state = dir.join("state.json");
+        let log = dir.join("log");
+        std::fs::write(&state, "[]").unwrap();
+        let reconciler = crate::units::Reconciler::spawn(
+            light_layout(&state, &log, "refreshInterval: 60000,"),
+            serde_json::Value::Null,
+            None,
+            Arc::new(RwLock::new(HashMap::new())),
+            None,
+            Default::default(),
+        );
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        while !std::fs::read_to_string(&log).is_ok_and(|s| s.contains("enter light.hall")) {
+            assert!(
+                std::time::Instant::now() < deadline,
+                "the first Sweep never happened"
+            );
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+        // The hook's log line lands just before the Sweep returns.
+        std::thread::sleep(std::time::Duration::from_millis(300));
+        reconciler
+    }
+
+    /// Runs itself again in a process of its own: the reconciler's threads are found
+    /// by name, and other tests here start reconcilers too.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn an_idle_reconciler_does_not_wake_to_check_for_a_stop() {
+        const ALONE: &str = "TAULER_TEST_IDLE_RECONCILER";
+        if std::env::var_os(ALONE).is_none() {
+            let out = std::process::Command::new(std::env::current_exe().unwrap())
+                .args(["--exact", "--nocapture"])
+                .arg("units::tests::an_idle_reconciler_does_not_wake_to_check_for_a_stop")
+                .env(ALONE, "1")
+                .output()
+                .unwrap();
+            let stdout = String::from_utf8_lossy(&out.stdout);
+            let stderr = String::from_utf8_lossy(&out.stderr);
+            assert!(
+                out.status.success() && stdout.contains("1 passed"),
+                "{stdout}{stderr}"
+            );
+            return;
+        }
+
+        let dir = tempfile::tempdir().unwrap();
+        let reconciler = swept_reconciler(dir.path());
+        let tids: Vec<i32> = std::fs::read_dir("/proc/self/task")
+            .unwrap()
+            .map(|task| task.unwrap().path())
+            .filter(|task| {
+                // The kernel cuts a thread's name to 15 bytes.
+                std::fs::read_to_string(task.join("comm"))
+                    .is_ok_and(|name| name.starts_with("tauler-reconcil"))
+            })
+            .map(|task| task.file_name().unwrap().to_str().unwrap().parse().unwrap())
+            .collect();
+        assert!(!tids.is_empty(), "no reconciler thread is running");
+
+        let window = std::time::Duration::from_millis(600);
+        let wakes = crate::test_support::sleeps_during(window, &tids);
+
+        drop(reconciler);
+        assert!(
+            wakes <= 3,
+            "the reconciler's threads woke {wakes} times in {window:?} with no Sweep due"
+        );
+    }
+
+    #[test]
+    fn dropping_a_reconciler_does_not_wait_out_the_interval() {
+        let dir = tempfile::tempdir().unwrap();
+        let reconciler = swept_reconciler(dir.path());
+
+        let dropped = std::time::Instant::now();
+        drop(reconciler);
+
+        let took = dropped.elapsed();
+        assert!(
+            took < std::time::Duration::from_secs(1),
+            "dropping the reconciler took {took:?}"
         );
     }
 

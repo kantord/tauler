@@ -19,6 +19,8 @@ use x11rb::{connection::Connection, protocol::xproto::*, rust_connection::RustCo
 mod app;
 mod presenter;
 mod termination;
+#[cfg(all(test, target_os = "linux"))]
+mod test_support;
 #[cfg(not(target_os = "macos"))]
 use app::{App, X11Init};
 use app::{InterestingPaths, TickReceivers};

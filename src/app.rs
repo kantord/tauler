@@ -12,6 +12,8 @@ use tauler::hit_test::hit_test;
 use tauler::layout::OutputInfo;
 use tauler::managed_set::{Lifecycle, OptativeSet, Reconcile};
 use tauler::outbox::{Answered, Outbox};
+#[cfg(not(target_os = "macos"))]
+use tauler::ping::Ping;
 use tauler::pointer::{read_handler, Capture, Handler};
 #[cfg(not(target_os = "macos"))]
 use tauler::presentation::PresentationThread;
@@ -19,7 +21,9 @@ use tauler::presentation::PresentationThread;
 // macOS has none: there the presenter owns the main thread and makes its own.
 #[cfg(not(target_os = "macos"))]
 use tauler::presentation::PresenterEvents;
-use tauler::presentation::{PointerEvent, PointerPhase, PresenterEvent, SurfaceCommand};
+use tauler::presentation::{
+    CommandSender, PointerEvent, PointerPhase, PresenterEvent, SurfaceCommand,
+};
 use tauler::surface::{SurfaceOutputs, SurfaceSets};
 use tauler::theme::resolver::resolve_theme_tokens;
 use tauler::theme::{Theme, ThemeMode};
@@ -358,7 +362,7 @@ pub(crate) const DEFAULT_DPI: f32 = 96.0;
 
 #[cfg(target_os = "macos")]
 pub(crate) struct MacInit {
-    pub(crate) command_tx: mpsc::Sender<SurfaceCommand>,
+    pub(crate) command_tx: CommandSender,
     pub(crate) event_rx: mpsc::Receiver<PresenterEvent>,
     pub(crate) screen_width_logical: u32,
     pub(crate) screen_height_logical: u32,
@@ -638,6 +642,15 @@ pub(crate) struct App {
     last_eval: Option<tauler::jsx::EvalOutput>,
 }
 
+/// The command channel into a presenter, and the ping each send wakes it with.
+#[cfg(not(target_os = "macos"))]
+fn pinging_command_channel() -> (CommandSender, mpsc::Receiver<SurfaceCommand>, Ping) {
+    let (tx, rx) = mpsc::channel();
+    let ping = Ping::new().expect("creating the presenter's ping");
+    let wake = ping.clone();
+    (CommandSender::new(tx, move || wake.ping()), rx, ping)
+}
+
 /// Start the render worker and return the two channels a reconciled surface
 /// writes to.
 ///
@@ -645,7 +658,7 @@ pub(crate) struct App {
 /// part-way through a rasterization that no longer matters, and waiting for
 /// those pixels would only delay the re-exec. Dropping [`SurfaceOutputs`] closes
 /// its job channel, which is what tells it to stop.
-fn spawn_render_worker(command_tx: mpsc::Sender<SurfaceCommand>) -> SurfaceOutputs {
+fn spawn_render_worker(command_tx: CommandSender) -> SurfaceOutputs {
     let (jobs, job_rx) = mpsc::channel();
     let commands = command_tx.clone();
     thread::spawn(move || tauler::render::worker::run(job_rx, command_tx));
@@ -931,12 +944,12 @@ impl App {
         let screen_width_logical = panel_ctx.screen_width_logical;
         let screen_height_logical = panel_ctx.screen_height_logical;
         let output_map: HashMap<String, OutputInfo> = (*panel_ctx.output_map).clone();
-        let (command_tx, command_rx) = mpsc::channel();
+        let (command_tx, command_rx, ping) = pinging_command_channel();
         let (event_tx, event_rx) = mpsc::channel();
         let events = PresenterEvents::new(event_tx, notifier.clone());
         let pt = PresentationThread::new(panel_ctx);
         let presenter_thread = thread::spawn(move || {
-            run_x11_presenter_thread(pt, command_rx, events);
+            run_x11_presenter_thread(pt, command_rx, ping, events);
         });
         let config = load_layout_or_exit(layout_source.as_ref())
             .map(|l| l.config)
@@ -1023,12 +1036,12 @@ impl App {
             "screen_width": screen_width,
             "screen_height": screen_height,
         });
-        let (command_tx, command_rx) = mpsc::channel();
+        let (command_tx, command_rx, ping) = pinging_command_channel();
         let (event_tx, event_rx) = mpsc::channel();
         let events = PresenterEvents::new(event_tx, notifier.clone());
         let pt = PresentationThread::new(server);
         let presenter_thread = thread::spawn(move || {
-            run_wayland_presenter_thread(pt, command_rx, events);
+            run_wayland_presenter_thread(pt, command_rx, ping, events);
         });
         let config = load_layout_or_exit(layout_source.as_ref())
             .map(|l| l.config)
@@ -2125,7 +2138,7 @@ mod tests {
         });
         (
             SurfaceOutputs {
-                commands,
+                commands: commands.into(),
                 jobs,
                 trace: None,
             },
