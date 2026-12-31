@@ -7,6 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.4](https://github.com/kantord/tauler/compare/tauler-core-v0.4.3...tauler-core-v0.4.4) - 2026-12-31
+
+### Added
+
+- add tauler-type-check, which finds mistakes in a layout without running it ([#1075](https://github.com/kantord/tauler/pull/1075))
+- warn when a handler builds an event but does not return it ([#1071](https://github.com/kantord/tauler/pull/1071))
+- add TypeScript definitions for layout files ([#1070](https://github.com/kantord/tauler/pull/1070))
+
+### Fixed
+
+- *(deps)* update patch updates ([#1079](https://github.com/kantord/tauler/pull/1079))
+- ship the license files in every published crate and check licenses in CI ([#1078](https://github.com/kantord/tauler/pull/1078))
+- *(deps)* update optative + quickjs ([#1076](https://github.com/kantord/tauler/pull/1076))
+- close small gaps between the browser preview and the desktop ([#1072](https://github.com/kantord/tauler/pull/1072))
+- make clicks, drags and redraws in the browser preview work like the desktop ([#1065](https://github.com/kantord/tauler/pull/1065))
+- stop handlers and layout runs that never finish ([#1069](https://github.com/kantord/tauler/pull/1069))
+
 ## [0.4.3](https://github.com/kantord/tauler/compare/tauler-core-v0.4.2...tauler-core-v0.4.3) - 2026-12-28
 
 ### Fixed

@@ -7,6 +7,36 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.13.5](https://github.com/kantord/tauler/compare/tauler-v0.13.4...tauler-v0.13.5) - 2026-12-31
+
+### Added
+
+- add tauler-type-check, which finds mistakes in a layout without running it ([#1075](https://github.com/kantord/tauler/pull/1075))
+- warn when a handler builds an event but does not return it ([#1071](https://github.com/kantord/tauler/pull/1071))
+- add TypeScript definitions for layout files ([#1070](https://github.com/kantord/tauler/pull/1070))
+
+### Fixed
+
+- *(deps)* update patch updates ([#1079](https://github.com/kantord/tauler/pull/1079))
+- ship the license files in every published crate and check licenses in CI ([#1078](https://github.com/kantord/tauler/pull/1078))
+- *(deps)* update takumi crates ([#1080](https://github.com/kantord/tauler/pull/1080))
+- *(deps)* update rust crate jsonschema to v0.68.0 ([#1077](https://github.com/kantord/tauler/pull/1077))
+- *(deps)* update optative + quickjs ([#1076](https://github.com/kantord/tauler/pull/1076))
+- *(deps)* update rust crate flate2 to v1.2.0 ([#1074](https://github.com/kantord/tauler/pull/1074))
+- *(deps)* update patch updates ([#1073](https://github.com/kantord/tauler/pull/1073))
+- make clicks, drags and redraws in the browser preview work like the desktop ([#1065](https://github.com/kantord/tauler/pull/1065))
+- *(deps)* update patch updates ([#1067](https://github.com/kantord/tauler/pull/1067))
+- stop handlers and layout runs that never finish ([#1069](https://github.com/kantord/tauler/pull/1069))
+- leave a panel blank instead of crashing when it cannot be drawn ([#1061](https://github.com/kantord/tauler/pull/1061))
+- stop everything subprocesses started when tauler is signalled twice ([#1060](https://github.com/kantord/tauler/pull/1060))
+
+### Other
+
+- open popups over the wallpaper without drawing it again on X11 ([#1066](https://github.com/kantord/tauler/pull/1066))
+- stop redrawing panels when only their click handlers change ([#1068](https://github.com/kantord/tauler/pull/1068))
+- open popups over the wallpaper without drawing it again on Wayland and macOS ([#1064](https://github.com/kantord/tauler/pull/1064))
+- decode a broken image file again only when it changes ([#1058](https://github.com/kantord/tauler/pull/1058))
+
 ## [0.13.4](https://github.com/kantord/tauler/compare/tauler-v0.13.2...tauler-v0.13.4) - 2026-12-30
 
 ### Fixed

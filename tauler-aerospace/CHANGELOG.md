@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.13.5](https://github.com/kantord/tauler/compare/tauler-aerospace-v0.13.4...tauler-aerospace-v0.13.5) - 2026-12-31
+
+### Fixed
+
+- ship the license files in every published crate and check licenses in CI ([#1078](https://github.com/kantord/tauler/pull/1078))
+
 ## [0.13.4](https://github.com/kantord/tauler/compare/tauler-aerospace-v0.13.2...tauler-aerospace-v0.13.4) - 2026-12-30
 
 ### Other
