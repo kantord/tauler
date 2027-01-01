@@ -15,6 +15,7 @@ on:
       - "tauler-docgen/**"
       - "tauler-screenshot/**"
       - "assets/fonts/**"
+      - "scripts/third-party-notices.py"
       - "Cargo.lock"
   push:
     branches: [main]
@@ -27,6 +28,7 @@ on:
       - "tauler-docgen/**"
       - "tauler-screenshot/**"
       - "assets/fonts/**"
+      - "scripts/third-party-notices.py"
       - "Cargo.lock"
 
 jobs:
@@ -75,7 +77,7 @@ jobs:
         working-directory: .
         run: |
           apt-get update
-          apt-get install -y build-essential libwayland-dev libxkbcommon-dev libfontconfig-dev libxcb1-dev pkg-config
+          apt-get install -y build-essential libwayland-dev libxkbcommon-dev libfontconfig-dev libxcb1-dev pkg-config python3
 
       - name: Cache cargo
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0

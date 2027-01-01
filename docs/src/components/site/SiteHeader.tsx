@@ -97,6 +97,7 @@ export function SiteFooter() {
           <a href="https://github.com/kantord/tauler/blob/main/CHANGELOG.md">
             Changelog
           </a>
+          <Link href="/licenses/">Licenses</Link>
         </span>
       </div>
     </footer>

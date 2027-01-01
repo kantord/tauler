@@ -5,3 +5,5 @@ dist/404/
 dist/_not-found/
 # The dev server's output, not the static export.
 dist/dev/
+# The Rust standard library's notices, copied from the toolchain.
+dist/tauler/COPYRIGHT-library.html

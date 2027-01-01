@@ -15,6 +15,7 @@ on:
       - "tauler-docgen/**"
       - "tauler-screenshot/**"
       - "assets/fonts/**"
+      - "scripts/third-party-notices.py"
       - "Cargo.lock"
   workflow_dispatch:
 
