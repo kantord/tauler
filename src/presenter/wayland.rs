@@ -1,6 +1,7 @@
 use std::sync::mpsc;
 
 use super::drain_commands;
+use tauler::ping::Ping;
 use tauler::presentation::{
     PointerEvent, PointerPhase, PresentationThread, PresenterEvent, PresenterEvents, SurfaceCommand,
 };
@@ -20,6 +21,7 @@ fn apply_wayland_cmd(pt: &mut PresentationThread<WaylandDisplayServer>, cmd: Sur
 pub(crate) fn run_wayland_presenter_thread(
     mut pt: PresentationThread<WaylandDisplayServer>,
     command_rx: mpsc::Receiver<SurfaceCommand>,
+    ping: Ping,
     event_tx: PresenterEvents,
 ) {
     let mut held = HeldButtons::default();
@@ -109,6 +111,11 @@ pub(crate) fn run_wayland_presenter_thread(
                 tracing::info!("Wayland compositor disconnected, exiting");
                 return;
             }
+        }
+
+        if let Err(e) = pt.dm.wait(&ping) {
+            tracing::error!(error = %e, "waiting for Wayland events failed, presenter exiting");
+            return;
         }
     }
 }

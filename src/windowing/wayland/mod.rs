@@ -2,6 +2,7 @@ use std::collections::HashMap;
 use std::os::fd::{AsFd, AsRawFd, RawFd};
 use std::sync::Arc;
 
+use rustix::event::PollFlags;
 use smithay_client_toolkit::{
     compositor::{CompositorHandler, CompositorState},
     delegate_dispatch2, delegate_registry,
@@ -21,7 +22,7 @@ use smithay_client_toolkit::{
     shm::{slot::SlotPool, Shm, ShmHandler},
 };
 use wayland_client::{
-    backend::ObjectId,
+    backend::{ObjectId, WaylandError},
     globals::registry_queue_init,
     protocol::{wl_output, wl_pointer, wl_seat, wl_shm, wl_surface},
     Connection, EventQueue, Proxy, QueueHandle,
@@ -33,6 +34,7 @@ use wayland_protocols::wp::viewporter::client::{
 use super::{DispatchError, DisplayServer, WindowEvent};
 use crate::display_manager::DisplayManager;
 use crate::layout::{OutputInfo, PanelAnchor, SurfaceSpec};
+use crate::ping::Ping;
 use crate::presentation::SurfaceFrame;
 
 mod outputs;
@@ -549,11 +551,37 @@ impl WaylandDisplayServer {
     pub fn flush(&self) {
         let _ = self.conn.flush();
     }
+
+    /// Sleep until the compositor sends something or `ping` is pinged.
+    ///
+    /// Returns at once while something already received still has to be acted on. A
+    /// lost connection also returns at once, and the next `dispatch` reports it.
+    pub fn wait(&self, ping: &Ping) -> std::io::Result<()> {
+        let mut interest = PollFlags::IN;
+        match self.event_queue.flush() {
+            Ok(()) => {}
+            // The socket is full: wake to send the rest once there is room.
+            Err(e) if would_block(&e) => interest |= PollFlags::OUT,
+            Err(_) => return Ok(()),
+        }
+        if !self.state.pending_configures.is_empty() || !self.state.pending_events.is_empty() {
+            return Ok(());
+        }
+        let Some(guard) = self.event_queue.prepare_read() else {
+            return Ok(());
+        };
+        ping.wait(guard.connection_fd(), interest)
+    }
 }
 
 // ---------------------------------------------------------------------------
 // Pure helper — testable without a live Wayland connection
 // ---------------------------------------------------------------------------
+
+/// A full socket, as opposed to a dead one: the rest of the requests stay queued.
+fn would_block(e: &WaylandError) -> bool {
+    matches!(e, WaylandError::Io(e) if e.kind() == std::io::ErrorKind::WouldBlock)
+}
 
 pub fn build_dispatch_result(
     dispatch_ok: bool,
@@ -596,7 +624,10 @@ impl DisplayServer for WaylandDisplayServer {
             let _ = guard.read();
         }
         let dispatch_ok = self.event_queue.dispatch_pending(&mut self.state).is_ok();
-        let flush_ok = self.event_queue.flush().is_ok();
+        let flush_ok = self
+            .event_queue
+            .flush()
+            .map_or_else(|e| would_block(&e), |()| true);
         build_dispatch_result(
             dispatch_ok,
             flush_ok,

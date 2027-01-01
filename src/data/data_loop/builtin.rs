@@ -1,5 +1,5 @@
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{mpsc, Arc};
+use std::io::{PipeReader, PipeWriter};
+use std::sync::mpsc;
 use std::thread::JoinHandle;
 
 use crate::managed_set::Lifecycle;
@@ -9,13 +9,25 @@ use super::StreamItem;
 
 pub struct BuiltInState {
     pub handle: JoinHandle<()>,
-    pub stop: Arc<AtomicBool>,
+    /// Never written to: closing it is what tells the thread to stop.
+    pub stop: PipeWriter,
 }
 
 #[derive(Clone)]
 pub struct BuiltInSource {
     pub key: String,
-    pub func: fn(mpsc::Sender<StreamItem>, String, Arc<AtomicBool>),
+    /// Runs on its own thread, and returns once the other end of the pipe closes. A
+    /// pipe, so that the thread can wait for it together with a socket.
+    pub func: fn(mpsc::Sender<StreamItem>, String, PipeReader),
+}
+
+impl BuiltInSource {
+    fn spawn(self, output: &mpsc::Sender<StreamItem>) -> std::io::Result<BuiltInState> {
+        let (stopped, stop) = std::io::pipe()?;
+        let output = output.clone();
+        let handle = std::thread::spawn(move || (self.func)(output, self.key, stopped));
+        Ok(BuiltInState { handle, stop })
+    }
 }
 
 impl std::fmt::Display for BuiltInSource {
@@ -30,7 +42,7 @@ impl Lifecycle for BuiltInSource {
     type State = BuiltInState;
     type Context = ();
     type Output = mpsc::Sender<StreamItem>;
-    type Error = std::convert::Infallible;
+    type Error = std::io::Error;
 
     fn key(&self) -> String {
         self.key.clone()
@@ -41,12 +53,7 @@ impl Lifecycle for BuiltInSource {
     }
 
     fn enter(self, _ctx: &mut (), output: &mut Self::Output) -> Result<Self::State, Self::Error> {
-        let stop = Arc::new(AtomicBool::new(false));
-        let stop_clone = Arc::clone(&stop);
-        let output_clone = output.clone();
-        let key = self.key();
-        let handle = std::thread::spawn(move || (self.func)(output_clone, key, stop_clone));
-        Ok(BuiltInState { handle, stop })
+        self.spawn(output)
     }
 
     fn reconcile_self(
@@ -56,13 +63,7 @@ impl Lifecycle for BuiltInSource {
         output: &mut Self::Output,
     ) -> Result<(), Self::Error> {
         if state.handle.is_finished() {
-            let stop = Arc::new(AtomicBool::new(false));
-            let stop_clone = Arc::clone(&stop);
-            let output_clone = output.clone();
-            let key = self.key();
-            let handle = std::thread::spawn(move || (self.func)(output_clone, key, stop_clone));
-            state.handle = handle;
-            state.stop = stop;
+            *state = self.spawn(output)?;
         }
         Ok(())
     }
@@ -72,7 +73,7 @@ impl Lifecycle for BuiltInSource {
         _ctx: &mut (),
         _output: &mut Self::Output,
     ) -> Result<(), Self::Error> {
-        state.stop.store(true, Ordering::Relaxed);
+        drop(state.stop);
         Ok(())
     }
 }
@@ -81,12 +82,12 @@ impl Lifecycle for BuiltInSource {
 mod tests {
     use super::*;
     use crate::data::data_loop::StreamKind;
-    use std::sync::atomic::Ordering;
-    use std::sync::{mpsc, Arc};
+    use std::io::Read;
+    use std::sync::mpsc;
     use std::time::Duration;
 
     /// Test helper: sends exactly one StreamItem then returns.
-    fn send_one_item(tx: mpsc::Sender<StreamItem>, key: String, _stop: Arc<AtomicBool>) {
+    fn send_one_item(tx: mpsc::Sender<StreamItem>, key: String, _stop: PipeReader) {
         let _ = tx.send(StreamItem {
             key: (key, None),
             stream: StreamKind::Stdout,
@@ -163,35 +164,30 @@ mod tests {
         );
     }
 
-    // Claim 3: `exit` sets the stop flag; calling `exit` on the state should set the
-    // `stop` AtomicBool to true.
+    /// Test helper: reports once the stop pipe has closed.
+    fn wait_for_stop(tx: mpsc::Sender<StreamItem>, key: String, mut stop: PipeReader) {
+        let _ = stop.read(&mut [0u8; 1]);
+        send_one_item(tx, key, stop);
+    }
+
+    // Claim 3: `exit` closes the stop pipe, which a thread blocked on it notices.
     #[test]
-    fn exit_sets_stop_flag() {
+    fn exit_closes_the_stop_pipe() {
         let (mut tx, rx) = mpsc::channel::<StreamItem>();
         let source = BuiltInSource {
             key: "exit-source".to_string(),
-            func: send_one_item,
+            func: wait_for_stop,
         };
 
         let state = source.enter(&mut (), &mut tx).expect("enter must succeed");
-
-        // drain item so the channel doesn't block anything
-        let _ = rx.recv_timeout(Duration::from_millis(500));
-
-        // capture the stop Arc before handing state to exit
-        let stop_clone = Arc::clone(&state.stop);
-
         assert!(
-            !stop_clone.load(Ordering::Relaxed),
-            "stop flag must be false before exit"
+            rx.recv_timeout(Duration::from_millis(100)).is_err(),
+            "the stop pipe must stay open before exit"
         );
 
-        let (mut tx, _rx) = std::sync::mpsc::channel();
         let _ = BuiltInSource::exit(state, &mut (), &mut tx);
 
-        assert!(
-            stop_clone.load(Ordering::Relaxed),
-            "exit must set the stop AtomicBool to true"
-        );
+        rx.recv_timeout(Duration::from_secs(5))
+            .expect("exit must close the stop pipe");
     }
 }

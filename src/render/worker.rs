@@ -47,7 +47,7 @@ use std::time::{Duration, Instant};
 
 use super::cache::FrameCache;
 use crate::backdrop::Backdrop;
-use crate::presentation::{SurfaceCommand, SurfaceFrame};
+use crate::presentation::{CommandSender, SurfaceCommand, SurfaceFrame};
 
 /// The shortest gap allowed between two repaints of one target.
 ///
@@ -140,7 +140,7 @@ struct Worker {
     pending: BTreeMap<String, RenderRequest>,
     last_render: HashMap<String, Instant>,
     cache: FrameCache,
-    commands: Sender<SurfaceCommand>,
+    commands: CommandSender,
     /// When the render cache's stats were last logged.
     stats_logged: Instant,
 }
@@ -149,7 +149,7 @@ struct Worker {
 const CACHE_STATS_INTERVAL: Duration = Duration::from_secs(60);
 
 impl Worker {
-    fn new(commands: Sender<SurfaceCommand>) -> Self {
+    fn new(commands: CommandSender) -> Self {
         Worker {
             pending: BTreeMap::new(),
             last_render: HashMap::new(),
@@ -248,7 +248,7 @@ impl Worker {
 }
 
 /// Rasterize until the pipeline goes away.
-pub fn run(jobs: Receiver<RenderJob>, commands: Sender<SurfaceCommand>) {
+pub fn run(jobs: Receiver<RenderJob>, commands: CommandSender) {
     let mut worker = Worker::new(commands);
 
     loop {
@@ -305,7 +305,7 @@ mod tests {
     fn worker() -> Worker {
         crate::render::init_global_ctx(crate::config::FontConfig::default());
         let (commands, _rx) = std::sync::mpsc::channel();
-        Worker::new(commands)
+        Worker::new(commands.into())
     }
 
     #[test]
@@ -468,7 +468,7 @@ mod tests {
 
         crate::render::init_global_ctx(crate::config::FontConfig::default());
         let (commands, command_rx) = std::sync::mpsc::channel();
-        let mut w = Worker::new(commands);
+        let mut w = Worker::new(commands.into());
 
         for content in ["a", "b", "c"] {
             let mut request = request("p1", content);
@@ -519,7 +519,7 @@ mod tests {
             crate::render::init_global_ctx(crate::config::FontConfig::default());
             let (jobs, job_rx) = channel();
             let (commands, command_rx) = channel();
-            std::thread::spawn(move || run(job_rx, commands));
+            std::thread::spawn(move || run(job_rx, commands.into()));
             (jobs, command_rx)
         }
 
@@ -594,7 +594,7 @@ mod tests {
             jobs.send(RenderJob::Repaint(request("p2", "wanted")))
                 .unwrap();
 
-            std::thread::spawn(move || run(job_rx, commands));
+            std::thread::spawn(move || run(job_rx, commands.into()));
 
             assert_eq!(
                 painted(&command_rx).as_deref(),

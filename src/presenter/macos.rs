@@ -7,12 +7,12 @@ use std::num::NonZeroU32;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{mpsc, Arc};
 use std::thread;
-use std::time::{Duration, Instant};
 
 use tauler::data::data_loop::{DataLoop, StreamItem};
 use tauler::layout::{PanelAnchor, SurfaceSpec};
 use tauler::presentation::{
-    PointerEvent, PointerPhase, PresenterEvent, PresenterEvents, SurfaceCommand, SurfaceFrame,
+    CommandSender, PointerEvent, PointerPhase, PresenterEvent, PresenterEvents, SurfaceCommand,
+    SurfaceFrame,
 };
 use winit::application::ApplicationHandler;
 use winit::dpi::{LogicalPosition, LogicalSize};
@@ -25,9 +25,6 @@ use winit::window::{Window, WindowId, WindowLevel};
 
 use crate::app::{App, InterestingPaths, MacInit, ModuleEventTxs, SharedWatcher, TickReceivers};
 use crate::presenter::drain_commands;
-
-/// How often the main thread wakes to drain `SurfaceCommand`s.
-const COMMAND_POLL_INTERVAL: Duration = Duration::from_millis(8);
 
 const FALLBACK_SCREEN: (u32, u32) = (1920, 1080);
 
@@ -103,7 +100,7 @@ fn window_origin(spec: &SurfaceSpec, mon: MonitorRect) -> (f64, f64) {
 /// cannot start until the first `resumed` callback.
 struct PendingBoot {
     boot: MacBoot,
-    command_tx: mpsc::Sender<SurfaceCommand>,
+    command_tx: CommandSender,
     event_rx: mpsc::Receiver<PresenterEvent>,
 }
 
@@ -343,7 +340,6 @@ impl ApplicationHandler for MacPresenter {
     }
 
     fn about_to_wait(&mut self, elwt: &ActiveEventLoop) {
-        // `drain_commands` blocks briefly, which doubles as the idle wait.
         let mut pending = Vec::new();
         let shutdown = drain_commands(&self.command_rx, |cmd| pending.push(cmd));
         for cmd in pending {
@@ -353,9 +349,8 @@ impl ApplicationHandler for MacPresenter {
             elwt.exit();
             return;
         }
-        elwt.set_control_flow(ControlFlow::WaitUntil(
-            Instant::now() + COMMAND_POLL_INTERVAL,
-        ));
+        // The command sender's user event ends the wait, and so does an AppKit event.
+        elwt.set_control_flow(ControlFlow::Wait);
     }
 
     fn window_event(&mut self, elwt: &ActiveEventLoop, window_id: WindowId, event: WindowEvent) {
@@ -481,9 +476,12 @@ pub(crate) fn run(boot: MacBoot) -> Result<(), Box<dyn std::error::Error>> {
     let event_loop = EventLoop::builder()
         .with_activation_policy(ActivationPolicy::Accessory)
         .build()?;
-    event_loop.set_control_flow(ControlFlow::Poll);
 
     let (command_tx, command_rx) = mpsc::channel();
+    let proxy = event_loop.create_proxy();
+    let command_tx = CommandSender::new(command_tx, move || {
+        let _ = proxy.send_event(());
+    });
     let (event_tx, event_rx) = mpsc::channel();
     // AppKit owns this thread, so the loop is off on a worker — which makes the
     // ping the only thing that gets a pointer event looked at before the

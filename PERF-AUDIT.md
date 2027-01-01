@@ -86,6 +86,10 @@ drops, `select_font`) is another ~10 %. `JSON.stringify` is ~15 % of `eval_only`
 All four are **measured** live and account for ~185 of the 226 wakeups/s. Each fix is
 local to one file. Expected result: an idle bar wakes ≤ 5 times a second.
 
+**1.1 to 1.3 are done.** The Linux presenters wait with `poll(2)` on the display socket and
+an eventfd ping (`src/ping.rs`) rather than calloop, so Wayland's `EventQueue` stayed
+where it was. The text below is the plan as it was written before that.
+
 These are four instances of one rule, recorded in ADR 0042: a thread blocks on all of
 its sources at once, a stop is a source, and sending is waking. Verified design per
 backend (2026-09-19): the presenters keep one shape on X11, Wayland and macOS — block on
@@ -104,7 +108,7 @@ wakeable stop token (`rustix::event::poll` over the X fd and a pipe end), which 
 the builtin source's `AtomicBool` signature for its one caller. No `Driver` type: the
 two source families (channels+deadlines vs fds) share no code.
 
-**1.1 Presenter thread polls at 125 Hz and adds a 0–8 ms Hop to every pointer event.**
+**1.1 (done) Presenter thread polls at 125 Hz and adds a 0–8 ms Hop to every pointer event.**
 `src/presenter/mod.rs:15-34` blocks at most 8 ms on the command channel, then calls the
 non-blocking `poll_for_event` (`src/presenter/x11.rs:108`; Wayland identical in
 `src/presenter/wayland.rs:26-48`). Input is therefore noticed by polling — the same cost
@@ -116,7 +120,7 @@ the same channel as commands (`enum PresenterInput { Command, X }`), presenter b
 connection fd from `prepare_read()` plus a pipe/eventfd the command sender writes to.
 Impact: −125 wakeups/s, −0–8 ms on every click/drag event. Confidence high.
 
-**1.2 Reconciler thread and its watchdog each wake 20×/s forever.**
+**1.2 (done) Reconciler thread and its watchdog each wake 20×/s forever.**
 `sleep_until_due` sleeps in `STOP_POLL` (50 ms) slices so a stop is noticed quickly;
 `watch_sweeps` sleeps 50 ms unconditionally even when no Sweep is running. Fix: a
 `Condvar`/`park_timeout` woken from `Reconciler::drop`, sleep the full interval; watchdog
@@ -124,7 +128,7 @@ parks until a Sweep starts. Also `src/units.rs:345` clones the entire stream map
 250 ms only to compare it — compare under the read guard, clone only when different.
 Impact: −40 wakeups/s and a HashMap clone every 250 ms. Confidence high.
 
-**1.3 `tauler:outputs` thread polls X11 every 50 ms.**
+**1.3 (done) `tauler:outputs` thread polls X11 every 50 ms.**
 `src/x11/outputs.rs:374-398`. Fix: `poll(2)` on the connection fd with the 400 ms
 supervision timeout for the stop check, or plain `wait_for_event`. Impact: −20 wakeups/s
 when a layout uses `tauler:outputs` (this one does). Confidence high.

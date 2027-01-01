@@ -101,6 +101,57 @@ impl PresenterEvents {
     }
 }
 
+/// The pipeline's end of the command channel, paired with whatever wakes the presenter.
+///
+/// The mirror of [`PresenterEvents`]: a presenter sleeps on its display's events, not
+/// on this channel, so every send also wakes it (ADR 0042). How is up to the platform.
+#[derive(Clone)]
+pub struct CommandSender {
+    tx: std::sync::mpsc::Sender<SurfaceCommand>,
+    // After `tx`: fields drop in order, and the presenter must find the channel
+    // already disconnected when the last sender's drop wakes it.
+    wake: WakeOnDrop,
+}
+
+#[derive(Clone)]
+struct WakeOnDrop(Arc<dyn Fn() + Send + Sync>);
+
+impl Drop for WakeOnDrop {
+    fn drop(&mut self) {
+        (self.0)();
+    }
+}
+
+impl CommandSender {
+    pub fn new(
+        tx: std::sync::mpsc::Sender<SurfaceCommand>,
+        wake: impl Fn() + Send + Sync + 'static,
+    ) -> Self {
+        CommandSender {
+            tx,
+            wake: WakeOnDrop(Arc::new(wake)),
+        }
+    }
+
+    // The error hands the unsent command back, as `mpsc::Sender::send` does.
+    #[allow(clippy::result_large_err)]
+    pub fn send(
+        &self,
+        command: SurfaceCommand,
+    ) -> Result<(), std::sync::mpsc::SendError<SurfaceCommand>> {
+        let sent = self.tx.send(command);
+        (self.wake.0)();
+        sent
+    }
+}
+
+/// For a receiver that blocks on the channel itself and needs no waking.
+impl From<std::sync::mpsc::Sender<SurfaceCommand>> for CommandSender {
+    fn from(tx: std::sync::mpsc::Sender<SurfaceCommand>) -> Self {
+        CommandSender::new(tx, || {})
+    }
+}
+
 /// Where in a gesture a pointer event falls (`docs/adr/0020`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PointerPhase {
@@ -311,6 +362,23 @@ impl<DM: DisplayManager> Presenter<DM> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A presenter asleep on its display learns that every sender is gone only from
+    /// the wake, so the channel must already be disconnected when it comes.
+    #[test]
+    fn dropping_the_last_sender_wakes_the_presenter_after_disconnecting() {
+        use std::sync::mpsc::{channel, TryRecvError};
+        let (tx, rx) = channel();
+        let (seen_tx, seen_rx) = channel();
+        let rx = std::sync::Mutex::new(rx);
+        let sender = CommandSender::new(tx, move || {
+            let _ = seen_tx.send(rx.lock().unwrap().try_recv().err());
+        });
+
+        drop(sender);
+
+        assert_eq!(seen_rx.try_recv(), Ok(Some(TryRecvError::Disconnected)));
+    }
 
     struct MockDM {
         calls: Vec<String>,

@@ -6,11 +6,12 @@
 //! screen" means the one whole canvas the root window covers.
 
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{mpsc, Arc};
+use std::io::PipeReader;
+use std::sync::mpsc;
 use std::thread;
 use std::time::Duration;
 
+use rustix::event::{poll, PollFd, PollFlags};
 use x11rb::connection::Connection;
 use x11rb::protocol::randr::{self, ConnectionExt as RandrExt};
 use x11rb::rust_connection::RustConnection;
@@ -216,7 +217,8 @@ pub fn randr_event_mask() -> randr::NotifyMask {
     randr::NotifyMask::SCREEN_CHANGE | randr::NotifyMask::OUTPUT_CHANGE
 }
 
-pub fn outputs_thread(tx: mpsc::Sender<StreamItem>, key: String, stop: Arc<AtomicBool>) {
+/// Reports the Screens now and on every change, until the other end of `stop` closes.
+pub fn outputs_thread(tx: mpsc::Sender<StreamItem>, key: String, stop: PipeReader) {
     let (conn, screen_num) = match RustConnection::connect(None) {
         Ok(c) => c,
         Err(e) => {
@@ -236,9 +238,6 @@ pub fn outputs_thread(tx: mpsc::Sender<StreamItem>, key: String, stop: Arc<Atomi
     emit_outputs(&conn, root, &key, &tx);
 
     loop {
-        if stop.load(Ordering::Relaxed) {
-            break;
-        }
         match conn.poll_for_event() {
             Ok(Some(event)) => match event {
                 x11rb::protocol::Event::RandrScreenChangeNotify(_) => {
@@ -252,7 +251,19 @@ pub fn outputs_thread(tx: mpsc::Sender<StreamItem>, key: String, stop: Arc<Atomi
                 _ => {}
             },
             Ok(None) => {
-                thread::sleep(Duration::from_millis(50));
+                // Only straight after a `None`: `emit_outputs` waits for replies, which
+                // reads events into x11rb's own buffer, and the socket never signals those.
+                let mut fds = [
+                    PollFd::new(conn.stream(), PollFlags::IN),
+                    PollFd::new(&stop, PollFlags::IN),
+                ];
+                if let Err(e) = rustix::io::retry_on_intr(|| poll(&mut fds, None)) {
+                    tracing::error!(error = %e, "outputs_thread: poll failed");
+                    break;
+                }
+                if !fds[1].revents().is_empty() {
+                    break;
+                }
             }
             Err(e) => {
                 tracing::error!(error = %e, "outputs_thread: X11 error");
@@ -401,6 +412,43 @@ mod tests {
             u16::from(mask) & u16::from(randr::NotifyMask::OUTPUT_CHANGE),
             0,
             "must include OUTPUT_CHANGE"
+        );
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn an_idle_outputs_thread_does_not_wake() {
+        if RustConnection::connect(None).is_err() {
+            println!("SKIP: no X11 display available");
+            return;
+        }
+        let (tx, rx) = mpsc::channel();
+        let (tid_tx, tid_rx) = mpsc::channel();
+        let (stopped, stop) = std::io::pipe().unwrap();
+        let thread = thread::spawn(move || {
+            let _ = tid_tx.send(crate::test_support::current_tid());
+            outputs_thread(tx, "outputs".into(), stopped);
+        });
+        let tid = tid_rx.recv().unwrap();
+        rx.recv_timeout(Duration::from_secs(5))
+            .expect("the thread reports the Screens when it starts");
+        thread::sleep(Duration::from_millis(100));
+
+        let window = Duration::from_millis(500);
+        let wakes = crate::test_support::sleeps_during(window, &[tid]);
+
+        drop(stop);
+        let deadline = std::time::Instant::now() + Duration::from_secs(1);
+        while !thread.is_finished() && std::time::Instant::now() < deadline {
+            thread::sleep(Duration::from_millis(10));
+        }
+        assert!(
+            thread.is_finished(),
+            "the thread was still running 1s after its stop"
+        );
+        assert!(
+            wakes <= 3,
+            "the thread woke {wakes} times in {window:?} with no Screen changing"
         );
     }
 }

@@ -1,6 +1,8 @@
 use std::sync::{mpsc, Arc};
 
+use rustix::event::PollFlags;
 use tauler::layout::OutputInfo;
+use tauler::ping::Ping;
 use tauler::presentation::{
     PointerEvent, PointerPhase, PresentationThread, PresenterEvent, PresenterEvents, SurfaceCommand,
 };
@@ -93,6 +95,7 @@ fn is_dispatchable_button(detail: u8) -> bool {
 pub(crate) fn run_x11_presenter_thread(
     mut pt: PresentationThread<X11PanelContext>,
     command_rx: mpsc::Receiver<SurfaceCommand>,
+    ping: Ping,
     event_tx: PresenterEvents,
 ) {
     let _ = pt
@@ -110,7 +113,15 @@ pub(crate) fn run_x11_presenter_thread(
         // screen until some other panel's repaint pushes the buffer out.
         let _ = pt.dm.conn.flush();
 
-        while let Some(event) = pt.dm.conn.poll_for_event().unwrap_or(None) {
+        loop {
+            let event = match pt.dm.conn.poll_for_event() {
+                Ok(Some(event)) => event,
+                Ok(None) => break,
+                Err(e) => {
+                    tracing::error!(error = %e, "X11 connection lost, presenter exiting");
+                    return;
+                }
+            };
             match event {
                 x11rb::protocol::Event::RandrScreenChangeNotify(e) => {
                     // The root screen itself can grow or shrink here, not just the
@@ -200,6 +211,7 @@ pub(crate) fn run_x11_presenter_thread(
                                 &*pt.dm.conn,
                                 panel.gc,
                             );
+                            let _ = pt.dm.conn.flush();
                         }
                         let _ = event_tx.send(PresenterEvent::SurfaceLost { id });
                     }
@@ -210,12 +222,20 @@ pub(crate) fn run_x11_presenter_thread(
                 _ => {}
             }
         }
+
+        // Only straight after a `None`: flushing and waiting for a reply both read
+        // events into x11rb's own buffer, and the socket never signals those.
+        if let Err(e) = ping.wait(pt.dm.conn.stream(), PollFlags::IN) {
+            tracing::error!(error = %e, "waiting for X11 events failed, presenter exiting");
+            return;
+        }
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use tauler::presentation::CommandSender;
     use x11rb::protocol::xproto::KeyButMask;
 
     #[test]
@@ -301,11 +321,13 @@ mod tests {
     /// with. Requests still sitting in the presenter's write buffer are invisible to
     /// any other client, so every observation goes through `observer`.
     struct LivePresenter {
-        commands: mpsc::Sender<SurfaceCommand>,
+        commands: CommandSender,
         thread: std::thread::JoinHandle<()>,
         observer: x11rb::rust_connection::RustConnection,
         root: u32,
-        _events: (mpsc::Receiver<PresenterEvent>, mpsc::Receiver<()>),
+        events: mpsc::Receiver<PresenterEvent>,
+        _notify: mpsc::Receiver<()>,
+        tid: i32,
     }
 
     /// Tests run in parallel on one display, and `create` finds its window by size,
@@ -356,19 +378,29 @@ mod tests {
             };
             let (observer, screen) = x11rb::rust_connection::RustConnection::connect(None).ok()?;
             let root = observer.setup().roots[screen].root;
-            let (commands, command_rx) = mpsc::channel();
+            let (command_tx, command_rx) = mpsc::channel();
+            let ping = Ping::new().ok()?;
+            let commands = CommandSender::new(command_tx, {
+                let ping = ping.clone();
+                move || ping.ping()
+            });
             let (event_tx, event_rx) = mpsc::channel();
             let (notify_tx, notify_rx) = mpsc::sync_channel(1);
             let events = PresenterEvents::new(event_tx, notify_tx);
             let pt = PresentationThread::new(init.panel_ctx);
-            let thread =
-                std::thread::spawn(move || run_x11_presenter_thread(pt, command_rx, events));
+            let (tid_tx, tid_rx) = mpsc::channel();
+            let thread = std::thread::spawn(move || {
+                let _ = tid_tx.send(crate::test_support::current_tid());
+                run_x11_presenter_thread(pt, command_rx, ping, events)
+            });
             Some(LivePresenter {
                 commands,
                 thread,
                 observer,
                 root,
-                _events: (event_rx, notify_rx),
+                events: event_rx,
+                _notify: notify_rx,
+                tid: tid_rx.recv().ok()?,
             })
         }
 
@@ -469,5 +501,72 @@ mod tests {
             moved,
             "window {win:#x} still at x={x_after:?} (was {x0}) 500ms after Move"
         );
+    }
+
+    /// Long enough for the presenter to finish starting up and go quiet.
+    const SETTLE: std::time::Duration = std::time::Duration::from_millis(300);
+
+    #[test]
+    fn an_idle_presenter_does_not_wake() {
+        let Some(live) = LivePresenter::start() else {
+            return;
+        };
+        std::thread::sleep(SETTLE);
+
+        let window = std::time::Duration::from_millis(500);
+        let wakes = crate::test_support::sleeps_during(window, &[live.tid]);
+
+        live.shutdown();
+        assert!(
+            wakes <= 5,
+            "the presenter woke {wakes} times in {window:?} with nothing to do"
+        );
+    }
+
+    /// A presenter blocked on its commands alone would sit on this press until the
+    /// next repaint.
+    #[test]
+    fn a_press_on_a_panel_is_reported_while_no_command_arrives() {
+        use x11rb::protocol::xproto::{
+            ButtonPressEvent, ConnectionExt as _, EventMask, BUTTON_PRESS_EVENT,
+        };
+        let Some(live) = LivePresenter::start() else {
+            return;
+        };
+        let win = live.create(panel_spec("idle-press", 0, 31));
+        std::thread::sleep(SETTLE);
+
+        let press = ButtonPressEvent {
+            response_type: BUTTON_PRESS_EVENT,
+            detail: 1,
+            sequence: 0,
+            time: x11rb::CURRENT_TIME,
+            root: live.root,
+            event: win,
+            child: x11rb::NONE,
+            root_x: 5,
+            root_y: 7,
+            event_x: 5,
+            event_y: 7,
+            state: KeyButMask::default(),
+            same_screen: true,
+        };
+        live.observer
+            .send_event(false, win, EventMask::BUTTON_PRESS, press)
+            .unwrap()
+            .check()
+            .unwrap();
+        let reported = poll_until(1000, || {
+            live.events.try_iter().any(|e| {
+                matches!(e, PresenterEvent::Pointer(p)
+                    if p.panel_id == "idle-press" && p.phase == PointerPhase::Press)
+            })
+        });
+
+        let _ = live.commands.send(SurfaceCommand::Delete {
+            id: "idle-press".into(),
+        });
+        live.shutdown();
+        assert!(reported, "the press was not reported within 1s");
     }
 }
