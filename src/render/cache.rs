@@ -17,11 +17,10 @@
 //! same-size, same-content panels from colliding on one entry and being served
 //! each other's slice of wallpaper — see [`crate::backdrop`].
 //!
-//! Pictures widen it by a stamp of the Pictures the content names by a
-//! `tauler:picture/` src: the tree is the same before and after a Picture
-//! arrives, the pixels are not. The stamp covers only the content's own
-//! Pictures, so a frame that shows none never misses because some other
-//! Picture changed — see [`super::picture`].
+//! Images widen it by a stamp of the Pictures and image files the content names:
+//! the tree is the same before and after a Picture arrives or a file loads, the
+//! pixels are not. The stamp covers only what the content itself names, so a frame
+//! never misses because of some other image — see [`super::ImageStamp`].
 //!
 //! The limit is on bytes, not on the number of frames: one full-height sidebar
 //! takes as much memory as many small panels. The least recently used frames go
@@ -31,6 +30,7 @@ use std::collections::VecDeque;
 use std::sync::Arc;
 
 use super::worker::RenderRequest;
+use super::ImageStamp;
 use crate::config::MemoryConfig;
 use crate::layout::html::without_handlers;
 use crate::layout::Rect;
@@ -43,10 +43,8 @@ struct FrameKey {
     height: u32,
     dpr: f32,
     backdrop: Option<(u64, Rect)>,
-    /// 0 when the content names no Picture; otherwise a hash of the
-    /// `(key, entry generation)` of each Picture it names, read before the
-    /// frame is drawn — see [`super::picture::frame_stamp`].
-    pictures: u64,
+    /// Read before the frame is drawn.
+    images: ImageStamp,
 }
 
 impl FrameKey {
@@ -57,7 +55,7 @@ impl FrameKey {
             height: request.height,
             dpr: request.dpr,
             backdrop: request.backdrop.as_ref().map(|b| (b.generation, b.rect)),
-            pictures: super::picture::frame_stamp(&request.content),
+            images: super::image_stamp(&request.content),
         }
     }
 }
@@ -300,6 +298,36 @@ mod tests {
         assert!(
             !Arc::ptr_eq(&before, &after),
             "a frame drawn before the Picture arrived must not be served after"
+        );
+    }
+
+    /// The tree names the file by path, and the path is the same before and after
+    /// the file is loaded.
+    #[test]
+    fn a_frame_drawn_before_its_image_file_loaded_is_a_different_frame() {
+        let mut cache = cache();
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("appears.svg");
+        let showing_file = RenderRequest {
+            content: serde_json::json!({
+                "type": "img",
+                "src": path.to_str().unwrap(),
+                "style": { "width": 10, "height": 10 }
+            }),
+            ..request(10, 10)
+        };
+        crate::render::preload_layout_images(&showing_file.content);
+        let before = cache.frame(&showing_file);
+        std::fs::write(
+            &path,
+            r##"<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><rect width="10" height="10" fill="#0000ff"/></svg>"##,
+        )
+        .unwrap();
+        crate::render::preload_layout_images(&showing_file.content);
+        let after = cache.frame(&showing_file);
+        assert!(
+            !Arc::ptr_eq(&before, &after),
+            "a frame drawn before the image file was loaded must not be served after"
         );
     }
 

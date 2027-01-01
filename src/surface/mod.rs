@@ -7,6 +7,7 @@ use crate::layout::{OutputInfo, Rect, SurfaceKind, SurfaceSpec};
 use crate::managed_set::{Lifecycle, OptativeSet, Reconcile, ReconcileErrors};
 use crate::presentation::{CommandSender, SurfaceCommand, SurfaceFrame};
 use crate::render::worker::{RenderJob, RenderRequest};
+use crate::render::ImageStamp;
 use crate::trace::Trace;
 pub use crate::x11::panel::X11PanelContext;
 
@@ -157,16 +158,16 @@ fn render_now(
 /// anchored panel's spec carries no absolute position at all — `output_rect`
 /// records the resolved Screen geometry it was last placed against, so a
 /// correction arriving from RandR *after* the panel already exists is visible
-/// to the diff (issue #537). And a D3Figure's Picture arriving changes nothing
-/// in the spec either — the content names `tauler:picture/<key>` before and
-/// after — so `pictures` records the [`crate::render::picture::frame_stamp`]
-/// of the content as last drawn.
+/// to the diff (issue #537). And a D3Figure's Picture arriving or a missing image
+/// file loading changes nothing in the spec either — the content names the same
+/// src before and after — so `images` records the [`ImageStamp`] of the content
+/// as last drawn.
 #[derive(Debug, Clone, PartialEq)]
 pub struct SurfaceState {
     pub spec: SurfaceSpec,
     backdrop: u64,
     output_rect: Option<Rect>,
-    pictures: u64,
+    images: ImageStamp,
 }
 
 /// The rect of the Screen a spec resolves to, or `None` if that Screen isn't
@@ -218,7 +219,7 @@ impl Lifecycle for Surface {
         ctx: &mut HashMap<String, OutputInfo>,
         output: &mut SurfaceOutputs,
     ) -> Result<SurfaceState, anyhow::Error> {
-        let pictures = crate::render::picture::frame_stamp(&self.0.content);
+        let images = crate::render::image_stamp(&self.0.content);
         let (frame, backdrop) = render_now(&self.0, output)?;
         output.commands.send(match self.0.kind {
             SurfaceKind::Panel => SurfaceCommand::Create {
@@ -235,7 +236,7 @@ impl Lifecycle for Surface {
             spec: self.0,
             backdrop,
             output_rect,
-            pictures,
+            images,
         })
     }
 
@@ -257,15 +258,15 @@ impl Lifecycle for Surface {
         }
         let new_output_rect = resolve_output_rect(&new, ctx);
         // Read before any render, as in `enter`: the frame is never older than
-        // the stamp recorded for it. A Picture the content names arriving or
-        // changing is invisible to the spec diff, so the stamp is diffed too.
-        let pictures = crate::render::picture::frame_stamp(&new.content);
-        let pictures_changed = pictures != state.pictures;
-        state.pictures = pictures;
+        // the stamp recorded for it. A Picture or image file the content names
+        // arriving is invisible to the spec diff, so the stamp is diffed too.
+        let images = crate::render::image_stamp(&new.content);
+        let images_changed = images != state.images;
+        state.images = images;
         // A wallpaper has no window to move or resize, and re-painting is the
         // same operation as first painting — so any change at all is one command.
         if new.kind == SurfaceKind::Wallpaper {
-            if new != state.spec || pictures_changed {
+            if new != state.spec || images_changed {
                 if new.output != state.spec.output {
                     // Panels on the output it left must stop showing it.
                     crate::backdrop::forget(&state.spec);
@@ -300,7 +301,7 @@ impl Lifecycle for Surface {
         let render_changed = new.content != state.spec.content
             || new.dpr != state.spec.dpr
             || backdrop_changed
-            || pictures_changed;
+            || images_changed;
 
         if phys_dims_changed {
             let (frame, backdrop) = render_now(&new, output)?;
@@ -629,7 +630,7 @@ mod tests {
     /// with no resolved Screen rect recorded yet.
     fn make_state(spec: SurfaceSpec) -> SurfaceState {
         SurfaceState {
-            pictures: crate::render::picture::frame_stamp(&spec.content),
+            images: crate::render::image_stamp(&spec.content),
             spec,
             backdrop: 0,
             output_rect: None,
@@ -644,7 +645,7 @@ mod tests {
     ) -> SurfaceState {
         let output_rect = resolve_output_rect(&spec, ctx);
         SurfaceState {
-            pictures: crate::render::picture::frame_stamp(&spec.content),
+            images: crate::render::image_stamp(&spec.content),
             spec,
             backdrop: 0,
             output_rect,
@@ -885,6 +886,82 @@ mod tests {
             matches!(requests.as_slice(), [r] if r.id == "p1"),
             "the Picture the content names arrived, so the panel must be repainted once; got {}",
             requests.len()
+        );
+        let cmds: Vec<SurfaceCommand> = rx.try_iter().collect();
+        assert!(
+            cmds.is_empty(),
+            "a repaint goes to the worker, not the presenter; got {} commands",
+            cmds.len()
+        );
+    }
+
+    /// An image file is named by its path, so the content stays the same when a
+    /// missing file appears, yet the panel can now show it.
+    #[test]
+    fn panel_spec_reconcile_self_requests_a_repaint_when_only_a_named_image_file_loads() {
+        crate::render::init_global_ctx(crate::config::FontConfig::default());
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("appears.svg");
+        let content = serde_json::json!({
+            "type": "img",
+            "src": path.to_str().unwrap(),
+            "style": { "width": 10, "height": 10 }
+        });
+        let spec_data = || {
+            let mut spec = make_spec_data("p1");
+            spec.content = content.clone();
+            spec
+        };
+        let (mut tx, rx, repaints) = test_outputs();
+        crate::render::preload_layout_images(&content);
+        let mut state = make_state(spec_data());
+
+        <Surface as Lifecycle>::reconcile_self(
+            Surface(spec_data()),
+            &mut state,
+            &mut HashMap::new(),
+            &mut tx,
+        )
+        .unwrap();
+        assert!(
+            repaints
+                .recv_timeout(std::time::Duration::from_millis(200))
+                .is_err(),
+            "precondition: the file is still missing, so nothing is repainted"
+        );
+
+        std::fs::write(
+            &path,
+            r#"<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"/>"#,
+        )
+        .unwrap();
+        crate::render::preload_layout_images(&content);
+        <Surface as Lifecycle>::reconcile_self(
+            Surface(spec_data()),
+            &mut state,
+            &mut HashMap::new(),
+            &mut tx,
+        )
+        .unwrap();
+        let requests = repaints_of(&repaints);
+        assert!(
+            matches!(requests.as_slice(), [r] if r.id == "p1"),
+            "the image file the content names was loaded, so the panel must be repainted once; got {}",
+            requests.len()
+        );
+
+        <Surface as Lifecycle>::reconcile_self(
+            Surface(spec_data()),
+            &mut state,
+            &mut HashMap::new(),
+            &mut tx,
+        )
+        .unwrap();
+        assert!(
+            repaints
+                .recv_timeout(std::time::Duration::from_millis(200))
+                .is_err(),
+            "the panel already shows the image, so it must not be repainted again"
         );
         let cmds: Vec<SurfaceCommand> = rx.try_iter().collect();
         assert!(

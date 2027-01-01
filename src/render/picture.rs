@@ -31,11 +31,11 @@
 //! # The frame cache
 //!
 //! The tree is the same before and after a Picture arrives; the pixels are not.
-//! So the frame cache (`render/cache.rs`) widens its key by `frame_stamp`: a
-//! hash of what each key the content names resolves to — the key itself or its
-//! fallback, and that Picture's entry generation. A frame misses exactly when one
-//! of *its* Pictures appears, changes or goes; a frame that names none is never
-//! drawn again on a Picture's account.
+//! So the frame cache (`render/cache.rs`) widens its key by `frame_stamp`,
+//! as part of [`super::ImageStamp`]: a hash of what each key the content names
+//! resolves to — the key itself or its fallback, and that Picture's entry
+//! generation. A frame misses exactly when one of *its* Pictures appears, changes
+//! or goes; a frame that names none is never drawn again on a Picture's account.
 //!
 //! # Why a static
 //!
@@ -223,16 +223,15 @@ pub(crate) fn named_pictures(content: &serde_json::Value) -> Vec<Named<'_>> {
     out
 }
 
-/// What the frame cache files `content` under, beyond the tree itself: 0 when
-/// it names no Picture, otherwise a hash of the `(key, shown key, entry
-/// generation)` of every key it names — the shown key being the key itself or
-/// its fallback ([`set_fallback`]), and the generation 0 for a key that shows
-/// nothing yet.
+/// The Picture half of [`super::ImageStamp`]: 0 when `content` names no Picture,
+/// otherwise a hash of the `(key, shown key, entry generation)` of every key it
+/// names — the shown key being the key itself or its fallback ([`set_fallback`]),
+/// and the generation 0 for a key that shows nothing yet.
 ///
 /// Scoped to the content's own Pictures, so a frame that shows none never
 /// misses because some other Picture changed, and a frame misses exactly when
 /// one of *its* Pictures appears, changes or disappears.
-pub(crate) fn frame_stamp(content: &serde_json::Value) -> u64 {
+pub(super) fn frame_stamp(content: &serde_json::Value) -> u64 {
     let named = named_pictures(content);
     if named.is_empty() {
         return 0;
