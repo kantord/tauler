@@ -64,7 +64,8 @@ an id across is the ordinary way around it.
 ## How a function gets to input time
 
 During evaluation, the node flattener replaces a function in any `on_*` attribute with
-`{"$handler": n}` and keeps the function in a JavaScript-side registry, rebuilt each tick.
+`{"$handler": n}` and keeps the function in a JavaScript-side registry, rebuilt each tick
+from the handlers module scope registered while the file loaded.
 Only real node attributes reach it — a component's props are consumed by the component
 before its output is flattened, so `<Slider on_change={fn}>` never registers anything.
 

@@ -125,8 +125,8 @@ fn a_slider_without_on_change_renders_but_captures_nothing() {
     assert_eq!(node["children"].as_array().expect("children").len(), 3);
 }
 
-/// The registry is rebuilt every tick rather than growing for the life of the process,
-/// so the same tree yields the same ids each time.
+/// Every tick drops the last one's handlers rather than growing the registry for the
+/// life of the process, so the same tree yields the same ids each time.
 #[test]
 fn ids_are_reissued_each_tick_rather_than_growing_without_bound() {
     let e = evaluator(&layout_with(WIRED));
