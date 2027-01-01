@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.19](https://github.com/kantord/tauler/compare/tauler-ui-macro-v0.1.18...tauler-ui-macro-v0.1.19) - 2027-01-01
+
+### Added
+
+- add TypeScript definitions for layout files ([#1070](https://github.com/kantord/tauler/pull/1070))
+
+### Fixed
+
+- *(deps)* update patch updates ([#1079](https://github.com/kantord/tauler/pull/1079))
+- *(deps)* update patch updates ([#1073](https://github.com/kantord/tauler/pull/1073))
+- *(deps)* update patch updates ([#1067](https://github.com/kantord/tauler/pull/1067))
+
 ## [0.1.18](https://github.com/kantord/tauler/compare/tauler-ui-macro-v0.1.17...tauler-ui-macro-v0.1.18) - 2026-12-30
 
 ### Fixed

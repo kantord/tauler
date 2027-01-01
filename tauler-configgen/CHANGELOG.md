@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.13.5](https://github.com/kantord/tauler/compare/tauler-configgen-v0.13.4...tauler-configgen-v0.13.5) - 2027-01-01
+
+### Fixed
+
+- *(deps)* update patch updates ([#1079](https://github.com/kantord/tauler/pull/1079))
+- ship the license files in every published crate and check licenses in CI ([#1078](https://github.com/kantord/tauler/pull/1078))
+- *(deps)* update rust crate jsonschema to v0.68.0 ([#1077](https://github.com/kantord/tauler/pull/1077))
+
 ## [0.13.4](https://github.com/kantord/tauler/compare/tauler-configgen-v0.13.3...tauler-configgen-v0.13.4) - 2026-12-30
 
 ### Fixed

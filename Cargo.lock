@@ -6643,7 +6643,7 @@ dependencies = [
 
 [[package]]
 name = "tauler"
-version = "0.13.4"
+version = "0.13.5"
 dependencies = [
  "accesskit",
  "accesskit_unix",
@@ -6694,7 +6694,7 @@ dependencies = [
 
 [[package]]
 name = "tauler-accumulate"
-version = "0.13.4"
+version = "0.13.5"
 dependencies = [
  "clap",
  "serde_json",
@@ -6702,7 +6702,7 @@ dependencies = [
 
 [[package]]
 name = "tauler-aerospace"
-version = "0.13.4"
+version = "0.13.5"
 dependencies = [
  "serde_json",
  "tracing",
@@ -6711,7 +6711,7 @@ dependencies = [
 
 [[package]]
 name = "tauler-configgen"
-version = "0.13.4"
+version = "0.13.5"
 dependencies = [
  "jsonschema",
  "minijinja",
@@ -6724,7 +6724,7 @@ dependencies = [
 
 [[package]]
 name = "tauler-core"
-version = "0.4.3"
+version = "0.4.4"
 dependencies = [
  "color",
  "optative",
@@ -6751,7 +6751,7 @@ dependencies = [
 
 [[package]]
 name = "tauler-docgen"
-version = "0.13.4"
+version = "0.13.5"
 dependencies = [
  "clap",
  "insta",
@@ -6762,7 +6762,7 @@ dependencies = [
 
 [[package]]
 name = "tauler-e2e"
-version = "0.13.4"
+version = "0.13.5"
 dependencies = [
  "anyhow",
  "image",
@@ -6775,7 +6775,7 @@ dependencies = [
 
 [[package]]
 name = "tauler-i3"
-version = "0.13.4"
+version = "0.13.5"
 dependencies = [
  "serde_json",
  "swayipc",
@@ -6785,7 +6785,7 @@ dependencies = [
 
 [[package]]
 name = "tauler-notify"
-version = "0.13.4"
+version = "0.13.5"
 dependencies = [
  "serde",
  "serde_json",
@@ -6795,7 +6795,7 @@ dependencies = [
 
 [[package]]
 name = "tauler-screenshot"
-version = "0.13.4"
+version = "0.13.5"
 dependencies = [
  "clap",
  "serde_json",
@@ -6805,7 +6805,7 @@ dependencies = [
 
 [[package]]
 name = "tauler-ui-macro"
-version = "0.1.18"
+version = "0.1.19"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -6815,7 +6815,7 @@ dependencies = [
 
 [[package]]
 name = "tauler-web"
-version = "0.13.4"
+version = "0.13.5"
 dependencies = [
  "tauler-core",
  "wasm-bindgen",
@@ -6823,7 +6823,7 @@ dependencies = [
 
 [[package]]
 name = "tauler-web-e2e"
-version = "0.13.4"
+version = "0.13.5"
 dependencies = [
  "anyhow",
  "headless_chrome",
@@ -6836,7 +6836,7 @@ dependencies = [
 
 [[package]]
 name = "taulerbox"
-version = "0.13.4"
+version = "0.13.5"
 dependencies = [
  "anyhow",
  "clap",
