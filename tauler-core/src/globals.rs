@@ -170,9 +170,9 @@ pub const JSX_GLOBALS_JS: &str = concat!(
         return { __workspaces: true, wrapperTree: render(globalThis.Contents) };
     };
     // Handlers that are functions cannot cross the JSON boundary, so they stay here
-    // and the tree carries `{$handler: n}` instead (ADR 0021). Rebuilt every tick;
-    // a drag holds its own reference in __tauler_captured, so clearing is safe
-    // mid-gesture.
+    // and the tree carries `{$handler: n}` instead (ADR 0021). Every tick
+    // starts again from the ones module scope registered; a drag holds its own reference
+    // in __tauler_captured, so dropping the rest is safe mid-gesture.
     globalThis.__tauler_handlers = [];
     globalThis.__tauler_captured = null;
     // Only real elements. A component's props are its own — turning `on_change` into

@@ -104,7 +104,7 @@ fn figures_in(layout: &serde_json::Value) -> Vec<FigureCall> {
 
 use crate::d3_figure::draw::DrawError;
 use crate::time_limit::{TimeLimit, HANDLER_LIMIT, LAYOUT_LIMIT};
-use rquickjs::function::Function;
+use rquickjs::function::{Function, This};
 use rquickjs::loader::{Loader, Resolver};
 use rquickjs::{CatchResultExt, CaughtError, Persistent};
 
@@ -776,6 +776,9 @@ pub struct JsxEvaluator {
     defaults: Arc<Defaults>,
     /// Always `Some` after construction; `None` only transiently during `drop`.
     render_fn: Option<Persistent<Function<'static>>>,
+    /// How many handlers the layout's module scope registered while it loaded
+    /// ([`Self::with_new_handlers`]).
+    load_time_handlers: usize,
     loaded_paths: Arc<Mutex<Vec<PathBuf>>>,
     /// `Some` only for the draw runtime ([`JsxEvaluator::new_draw`]). It also
     /// changes [`JsxEvaluator::eval`]: figures its tree does not show are
@@ -1643,6 +1646,7 @@ impl JsxEvaluator {
             Arc::new(Mutex::new(Vec::new()));
 
         let mut stored_render_fn: Option<Persistent<Function<'static>>> = None;
+        let mut load_time_handlers = 0;
 
         {
             let sv = Arc::clone(&stream_values);
@@ -1869,6 +1873,10 @@ impl JsxEvaluator {
                         promise.finish::<()>()?;
                         Ok(module)
                     })?;
+                load_time_handlers = qjs_ctx
+                    .globals()
+                    .get::<_, rquickjs::Array>("__tauler_handlers")?
+                    .len();
                 if draw {
                     // What the layout's module scope built, kept for good: such an
                     // element registers once, so a figure that leaves the tree and
@@ -1916,6 +1924,7 @@ impl JsxEvaluator {
             captured_error_logged: AtomicBool::new(false),
             defaults,
             render_fn: stored_render_fn,
+            load_time_handlers,
             loaded_paths,
             draw: None,
         };
@@ -1945,18 +1954,23 @@ impl JsxEvaluator {
         self.defaults.identities()
     }
 
-    /// Run the layout with an empty handler registry, dropping the last run's handler
-    /// functions. A run that fails puts them back: the layout still on screen is the one
-    /// that names them. The capture slot holds its own reference, so a drag in progress
-    /// is unaffected (ADR 0020).
+    /// Run the layout with a handler registry holding only what its module scope
+    /// registered, dropping the last run's handler functions. An element built while the
+    /// file loaded registers once, so its id has to hold in every run. A run that fails
+    /// puts the last run's back: the layout still on screen is the one that names them.
+    /// The capture slot holds its own reference, so a drag in progress is unaffected
+    /// (ADR 0020).
     fn with_new_handlers<T>(
         &self,
         run: impl for<'js> FnOnce(rquickjs::Ctx<'js>) -> rquickjs::Result<T>,
     ) -> Result<T, JsError> {
         with_described(&self.context, |ctx| {
             let globals = ctx.globals();
-            let last: rquickjs::Value = globals.get("__tauler_handlers")?;
-            globals.set("__tauler_handlers", rquickjs::Array::new(ctx.clone())?)?;
+            let last: rquickjs::Array = globals.get("__tauler_handlers")?;
+            let slice: Function = last.as_object().get("slice")?;
+            let load_time: rquickjs::Array =
+                slice.call((This(last.clone()), 0, self.load_time_handlers))?;
+            globals.set("__tauler_handlers", load_time)?;
             let out = run(ctx.clone());
             if out.is_err() {
                 let _ = globals.set("__tauler_handlers", last);
@@ -5189,6 +5203,40 @@ export default () => {
             e.invoke_handler(id, &serde_json::Value::Null),
             Some(serde_json::json!([{ "channel": "c", "event": "good" }]))
         );
+    }
+
+    /// An element built while the file loads is shown by every run, so its handler has to
+    /// outlast them all without the ids growing from run to run.
+    #[test]
+    fn an_element_built_while_the_file_loads_keeps_its_own_handler() {
+        let e = store_evaluator(
+            r#"
+const BUTTON = <div on_click={() => ({ channel: "c", event: "load" })} />;
+export default () => (
+  <div>
+    <div on_click={() => ({ channel: "c", event: "run" })} />
+    {BUTTON}
+  </div>
+);
+"#,
+        );
+        let mut ids_by_run = Vec::new();
+        for _ in 0..3 {
+            let layout = eval_again(&e).layout;
+            let ids = [0, 1].map(|child| {
+                layout["children"][child]["on_click"]["$handler"]
+                    .as_i64()
+                    .expect("a handler id")
+            });
+            assert_eq!(
+                ids.map(|id| e.invoke_handler(id, &serde_json::Value::Null)),
+                ["run", "load"]
+                    .map(|event| Some(serde_json::json!([{ "channel": "c", "event": event }]))),
+                "handler ids {ids:?}"
+            );
+            ids_by_run.push(ids);
+        }
+        assert_eq!(ids_by_run, [ids_by_run[0]; 3]);
     }
 
     /// Checks how many log lines contain each message.
