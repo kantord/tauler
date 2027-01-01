@@ -192,8 +192,8 @@ importers:
         specifier: 6.0.1
         version: 6.0.1
       '@fontsource-variable/dm-sans':
-        specifier: 6.0.0
-        version: 6.0.0
+        specifier: 6.0.1
+        version: 6.0.1
       '@fontsource/ibm-plex-mono':
         specifier: 6.0.1
         version: 6.0.1
@@ -528,8 +528,8 @@ packages:
   '@fontsource-variable/archivo@6.0.1':
     resolution: {integrity: sha512-e28Wt+ngitAEXLJ71rhouPdTuZx9NPD7rN8jOwEk4Y5ptb7dkXnnK6jsU3tGoN8HcGiFSBiSwPtW4UL7CQHyXw==}
 
-  '@fontsource-variable/dm-sans@6.0.0':
-    resolution: {integrity: sha512-4sap7Cq1XKLu7z6Gf2C8+S6uuaUt8m9OJ2uC64agNtA6TVzDkqziPjj2I4A703RBj2Rj/7H7n45ToDKcV5EbFA==}
+  '@fontsource-variable/dm-sans@6.0.1':
+    resolution: {integrity: sha512-NXYgAz6Vo5EysD6x3RMBwYd8tjtoy5ZYGzZmwVUaeZibDHbkgduquIQnaba653dzoCbQdXCURIGOHoBZUCpMDA==}
 
   '@fontsource/ibm-plex-mono@6.0.1':
     resolution: {integrity: sha512-toZqdB27XPNgxVFgI9Tb+plJW+bYpppIKFObbFZCG31Vf5RC3e5xvRK1n7vxTTVGf3Z7qfHvFmTZ/GaawWpY5w==}
@@ -2936,7 +2936,7 @@ snapshots:
 
   '@fontsource-variable/archivo@6.0.1': {}
 
-  '@fontsource-variable/dm-sans@6.0.0': {}
+  '@fontsource-variable/dm-sans@6.0.1': {}
 
   '@fontsource/ibm-plex-mono@6.0.1': {}
 
