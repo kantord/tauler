@@ -36,7 +36,9 @@ import { Badge } from '@ui/badge';
 - The macro generates both engine bindings: QuickJS (feature `quickjs`) and wasm-bindgen
   (`wasm32`).
 
-The macro emits paths like `crate::ui::Node`, so it only works inside `tauler-core`.
+The macro emits paths like `crate::ui::Node` and `crate::typescript::Prop`, so it only
+works inside `tauler-core`, and only in a version that has them. Needing a new one is a
+breaking change: a published `tauler-core` must not pick up a macro it cannot compile with.
 For real usage see `tauler-core/src/ui/`, for example `components/badge.rs`.
 
 ## License
