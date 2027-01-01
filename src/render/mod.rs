@@ -694,15 +694,46 @@ pub fn preload_layout_images(layout: &serde_json::Value) {
     with_global_ctx_mut(|global| preload_layout_images_impl(layout, global));
 }
 
-/// The image files `layout` names that `global` does not hold, each listed once.
-fn unloaded_images(layout: &serde_json::Value, global: &RenderContext) -> Vec<String> {
-    fn walk(value: &serde_json::Value, srcs: &mut Vec<String>) {
+/// What `content` shows that its tree does not tell: the tree is the same before and
+/// after a Picture arrives or an image file loads, the pixels are not.
+///
+/// Read it before drawing, so a frame is never older than its stamp. Only comparable
+/// between equal contents.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct ImageStamp {
+    /// [`picture::frame_stamp`]: 0 when the content names no Picture.
+    pictures: u64,
+    /// How many of the `<img>`s naming an image file have it loaded. A count is enough
+    /// because a loaded file is never replaced or dropped ([`unloaded_images`]).
+    loaded_files: usize,
+}
+
+/// The [`ImageStamp`] of `content` now. Runs per surface per tick, so content naming
+/// no image file leaves the global context alone.
+pub(crate) fn image_stamp(content: &serde_json::Value) -> ImageStamp {
+    let files = named_image_files(content);
+    let loaded_files = if files.is_empty() {
+        0
+    } else {
+        with_global_ctx(|global| {
+            let loaded = files.iter().filter(|src| global.images.contains_key(**src));
+            loaded.count()
+        })
+    };
+    ImageStamp {
+        pictures: picture::frame_stamp(content),
+        loaded_files,
+    }
+}
+
+/// The src of every `<img>` in `content` that names an image file, in tree order.
+fn named_image_files(content: &serde_json::Value) -> Vec<&str> {
+    fn walk<'a>(value: &'a serde_json::Value, srcs: &mut Vec<&'a str>) {
         match value {
             serde_json::Value::Object(map) => {
                 if map.get("type").and_then(|t| t.as_str()) == Some("img") {
-                    if let Some(src) = map.get("src").and_then(|s| s.as_str()) {
-                        srcs.push(src.to_string());
-                    }
+                    let src = map.get("src").and_then(|s| s.as_str());
+                    srcs.extend(src.filter(|src| is_image_file(src)));
                     return; // <img> is terminal
                 }
                 for v in map.values() {
@@ -719,30 +750,35 @@ fn unloaded_images(layout: &serde_json::Value, global: &RenderContext) -> Vec<St
     }
 
     let mut srcs = Vec::new();
-    walk(layout, &mut srcs);
+    walk(content, &mut srcs);
+    srcs
+}
 
+fn is_image_file(src: &str) -> bool {
+    // `tauler:` names are resources tauler binds itself, not files to read —
+    // `tauler:root-bg` and `tauler:picture/<key>` are bound per render by
+    // `frame_options`. The scheme is what makes it impossible for a file of that
+    // name to shadow one (ADR 0016).
+    !["http://", "https://", "data:", crate::scheme::SCHEME]
+        .iter()
+        .any(|prefix| src.starts_with(prefix))
+}
+
+/// The image files `layout` names that `global` does not hold, each listed once.
+fn unloaded_images<'a>(layout: &'a serde_json::Value, global: &RenderContext) -> Vec<&'a str> {
+    let mut srcs = named_image_files(layout);
     srcs.sort_unstable();
     srcs.dedup();
     srcs.retain(|src| {
-        if src.starts_with("http://") || src.starts_with("https://") || src.starts_with("data:") {
-            return false;
-        }
-        // Resources tauler binds itself, not files to read — `tauler:root-bg` and
-        // `tauler:picture/<key>` are bound per render by `frame_options`. The
-        // scheme is what makes it impossible for a file of that name to shadow
-        // one (ADR 0016).
-        if src.starts_with(crate::scheme::SCHEME) {
-            return false;
-        }
         // Called on every tick, so an already-loaded path must not be re-read
         // and re-decoded. Keyed by src alone: a file that changes on disk keeps
         // its first contents until tauler restarts, which is the same bargain
         // as the font set and cheaper than stat-ing every image every tick.
-        if global.images.contains_key(src.as_str()) {
+        if global.images.contains_key(*src) {
             return false;
         }
         // Only an image that failed is stat-ed, to try it again once its file changes.
-        match global.image_failures.get(src.as_str()) {
+        match global.image_failures.get(*src) {
             Some(failure) => failure.file != FileStamp::of(src),
             None => true,
         }
@@ -753,11 +789,11 @@ fn unloaded_images(layout: &serde_json::Value, global: &RenderContext) -> Vec<St
 fn preload_layout_images_impl(layout: &serde_json::Value, global: &mut RenderContext) {
     for src in unloaded_images(layout, global) {
         // Before the read, so that a write landing between the two is noticed.
-        let file = FileStamp::of(&src);
-        let bytes = match std::fs::read(&src) {
+        let file = FileStamp::of(src);
+        let bytes = match std::fs::read(src) {
             Ok(bytes) => bytes,
             Err(error) => {
-                if is_new_image_failure(&mut global.image_failures, &src, error.to_string(), None) {
+                if is_new_image_failure(&mut global.image_failures, src, error.to_string(), None) {
                     if error.kind() == std::io::ErrorKind::NotFound {
                         tracing::warn!(src, "image file not found");
                     } else {
@@ -779,11 +815,11 @@ fn preload_layout_images_impl(layout: &serde_json::Value, global: &mut RenderCon
         };
         match checked {
             Ok(image) => {
-                global.image_failures.remove(src.as_str());
+                global.image_failures.remove(src);
                 global.images.insert(src.into(), image);
             }
             Err(error) => {
-                if is_new_image_failure(&mut global.image_failures, &src, error.to_string(), file) {
+                if is_new_image_failure(&mut global.image_failures, src, error.to_string(), file) {
                     if let Some(format) = undecodable_format(&bytes) {
                         tracing::warn!(src, "tauler cannot decode {format} images");
                     } else {
@@ -1899,7 +1935,7 @@ mod tests {
         super::preload_layout_images_impl(&layout, &mut global);
         assert_eq!(
             super::unloaded_images(&layout, &global),
-            Vec::<String>::new(),
+            Vec::<&str>::new(),
             "an unchanged broken file is listed again"
         );
 
