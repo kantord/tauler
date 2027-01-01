@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.13.6](https://github.com/kantord/tauler/compare/tauler-v0.13.5...tauler-v0.13.6) - 2027-01-01
+
+### Other
+
+- update Cargo.lock dependencies
+
 ## [0.13.5](https://github.com/kantord/tauler/compare/tauler-v0.13.4...tauler-v0.13.5) - 2027-01-01
 
 ### Added

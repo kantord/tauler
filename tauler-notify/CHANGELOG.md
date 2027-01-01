@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.13.6](https://github.com/kantord/tauler/compare/tauler-notify-v0.13.5...tauler-notify-v0.13.6) - 2027-01-01
+
+### Fixed
+
+- *(deps)* update zbus to v5.19.3 and v6.12.0 to fix RUSTSEC-2026-0752 ([#1095](https://github.com/kantord/tauler/pull/1095))
+
 ## [0.13.5](https://github.com/kantord/tauler/compare/tauler-notify-v0.13.4...tauler-notify-v0.13.5) - 2027-01-01
 
 ### Fixed

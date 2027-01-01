@@ -6,7 +6,7 @@ resolver = "2"
 exclude = ["tauler-type-check"]
 
 [workspace.package]
-version = "0.13.5"
+version = "0.13.6"
 authors = ["Dániel Kántor <github@daniel-kantor.com>"]
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/kantord/tauler"
@@ -120,7 +120,7 @@ tauler-ui-macro = { path = "tauler-ui-macro", version = "0.1.19" }
 # The wasm-clean subset, with the QuickJS half switched on. Same version pinning
 # rationale as `tauler-ui-macro` above.
 tauler-core = { path = "tauler-core", version = "0.4.4", features = ["quickjs", "store-pass"] }
-tauler-configgen = { path = "tauler-configgen", version = "0.13.5" }
+tauler-configgen = { path = "tauler-configgen", version = "0.13.6" }
 optative = "=0.1.5"
 optative-process-pool = "=0.0.13"
 optative-derive = "=0.0.5"
